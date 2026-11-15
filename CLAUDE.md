@@ -25,12 +25,19 @@ Cada módulo es hexagonal: `domain` (Java puro, sin Spring), `application` (caso
 Topics (máximo 5 por el plan gratuito de Aiven, máximo 2 particiones):
 `market.prices.ingested`, `contracts.events`, `settlement.calculated`, `events.dlt`.
 
+## Backlog
+El backlog vive en GitHub Issues (épicas, sprints como milestones y tablero en GitHub Projects).
+- Antes de empezar una tarea, léela con `gh issue view <n>` y sigue sus criterios de aceptación.
+- Rama: `feat/t<n>-<descripcion-corta>`. El PR lleva `Closes #<n>`.
+- No crees, edites ni cierres issues: eso lo hago yo.
+- Commits y PRs sin firmas de IA: nada de `Co-Authored-By` ni «Generated with Claude Code».
+
 ## Reglas, skills y agentes
 - Reglas en `.claude/rules/`: se cargan solas. `pr.md` siempre; `backend-style`, `api-conventions` y `kafka-conventions` al tocar `backend/`; `frontend-style` al tocar `frontend/` o `e2e/`.
 - Skills que lanzo yo: `/revisar-cambios`, `/nuevo-evento <Evento> <topic> <productor> <consumidor>`, `/desplegar-demo`.
 - Skill automática: `testing-patterns` (úsala siempre que escribas tests).
 - Skills de diseño (terceros, solo frontend): `impeccable` para la UI del panel, las de Emil Kowalski (`emil-design-eng`, `animate`, `review-animations`, `improve-animations`, `animation-performance`, `break-ui`) para movimiento y pulido, y `design-taste-frontend` solo si se hace una landing. El panel es una herramienta interna de datos: nada de fotos de stock, shaders ni efectos de marketing.
-- Subagentes: `code-reviewer` al terminar cada funcionalidad y `security-auditor` antes de desplegar. No los lances por cada cambio pequeño.
+- Subagentes: `code-reviewer` (Sonnet) al terminar cada funcionalidad, `security-auditor` (Opus) antes de desplegar y `debugger` (Opus) cuando un test o el build falle dos veces seguidas. No los lances por cada cambio pequeño.
 
 ## No hagas
 - No metas lógica de negocio en controladores ni en consumidores de Kafka.

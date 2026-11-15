@@ -7,6 +7,7 @@ paths:
 
 - Arquitectura hexagonal por módulo: `domain` → `application` → `infrastructure`. Las dependencias solo apuntan hacia `domain`.
 - `domain` es Java puro: sin anotaciones de Spring ni de JPA. Las entidades JPA viven en `infrastructure` y se mapean a/desde el dominio.
+- Puertos de salida (repositorios y publicadores de eventos) como interfaces Java puras en `application` del módulo. Sus implementaciones (adaptadores) van en `infrastructure`. No se mueven a `domain`.
 - Inyección por constructor. Nunca `@Autowired` en campos.
 - DTOs, eventos y value objects como `record`.
 - Importes con `BigDecimal` y redondeo `HALF_EVEN` a 2 decimales. Nunca `double` para dinero o precios.

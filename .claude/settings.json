@@ -1,4 +1,5 @@
 {
+  "model": "opusplan",
   "permissions": {
     "allow": [
       "Bash(./mvnw:*)",
@@ -9,14 +10,17 @@
       "Bash(docker compose:*)",
       "Bash(git status)",
       "Bash(git diff:*)",
-      "Bash(git log:*)"
+      "Bash(git log:*)",
+      "Bash(gh issue view:*)",
+      "Bash(gh issue list:*)"
     ],
     "deny": [
       "Read(./.env)",
       "Read(./.env.*)",
       "Read(./**/secrets/**)",
       "Bash(git push:*)"
-    ]
+    ],
+    "defaultMode": "plan"
   },
   "hooks": {
     "PostToolUse": [
@@ -30,5 +34,9 @@
         ]
       }
     ]
+  },
+  "attribution": {
+    "commit": "",
+    "pr": ""
   }
 }
