@@ -16,9 +16,7 @@ OWNER="${REPO%%/*}"
 REPO_NAME="${REPO#*/}"
 echo "Repositorio: $REPO"
 
-if [ -n "$(gh issue list --label "épica" --state all --limit 1 --json number -q '.[].number' 2>/dev/null || true)" ]; then
-  echo "Ya existen épicas en el repo: el backlog parece creado. No hago nada."; exit 1
-fi
+# Reanudable: si algo ya existe se reutiliza, no se duplica.
 
 # ---------- Etiquetas ----------
 label() { gh label create "$1" --color "$2" --description "$3" --force >/dev/null; }
@@ -43,23 +41,37 @@ S1="Sprint 1 · Núcleo backend (días 3–5)"
 S2="Sprint 2 · Kafka (días 6–7)"
 S3="Sprint 3 · Frontend (días 8–10)"
 S4="Sprint 4 · Despliegue y defensa (días 11–14)"
+EXISTING_MS="$(gh api "repos/$REPO/milestones?state=all&per_page=100" --jq '.[].title')"
 for s in "$S1" "$S2" "$S3" "$S4"; do
-  gh api "repos/$REPO/milestones" -f title="$s" >/dev/null
+  if ! printf '%s\n' "$EXISTING_MS" | grep -Fxq "$s"; then
+    gh api "repos/$REPO/milestones" -f title="$s" >/dev/null
+  fi
 done
 echo "✓ Sprints"
 
 # ---------- Project (tablero) ----------
-PROJECT_NUMBER="$(gh project create --owner "$OWNER" --title "PPA Settlement" --format json --jq .number)"
+PROJECT_NUMBER="$(gh project list --owner "$OWNER" --limit 100 --format json --jq '.projects[] | select(.title=="PPA Settlement") | .number' | head -1)"
+if [ -z "$PROJECT_NUMBER" ]; then
+  PROJECT_NUMBER="$(gh project create --owner "$OWNER" --title "PPA Settlement" --format json --jq .number)"
+fi
 PROJECT_ID="$(gh project view "$PROJECT_NUMBER" --owner "$OWNER" --format json --jq .id)"
 gh project link "$PROJECT_NUMBER" --owner "$OWNER" --repo "$REPO_NAME" >/dev/null 2>&1 || true
-SP_FIELD_ID="$(gh project field-create "$PROJECT_NUMBER" --owner "$OWNER" --name "Story points" --data-type NUMBER --format json --jq .id)"
-echo "✓ Project #$PROJECT_NUMBER"
+SP_FIELD_ID="$(gh project field-list "$PROJECT_NUMBER" --owner "$OWNER" --limit 100 --format json --jq '.fields[] | select(.name=="Story points") | .id' | head -1)"
+if [ -z "$SP_FIELD_ID" ]; then
+  SP_FIELD_ID="$(gh project field-create "$PROJECT_NUMBER" --owner "$OWNER" --name "Story points" --data-type NUMBER --format json --jq .id)"
+fi
+echo "✓ Project #${PROJECT_NUMBER}"
 
 # ---------- Helpers ----------
 # issue <título> <etiquetas> <sprint> <story points> <cuerpo>  -> imprime el número
 issue() {
-  local url item
-  url="$(gh issue create --title "$1" --label "$2" --milestone "$3" --body "$5")"
+  local url item existing
+  existing="$(gh issue list --state all --limit 200 --json number,title,url --jq ".[] | select(.title==\"$1\") | .url" | head -1)"
+  if [ -n "$existing" ]; then
+    url="$existing"
+  else
+    url="$(gh issue create --title "$1" --label "$2" --milestone "$3" --body "$5")"
+  fi
   item="$(gh project item-add "$PROJECT_NUMBER" --owner "$OWNER" --url "$url" --format json --jq .id)"
   if [ "$4" != "0" ]; then
     gh project item-edit --id "$item" --project-id "$PROJECT_ID" --field-id "$SP_FIELD_ID" --number "$4" >/dev/null
@@ -70,7 +82,7 @@ issue() {
 sub() {
   local child_id
   child_id="$(gh api "repos/$REPO/issues/$2" --jq .id)"
-  gh api -X POST "repos/$REPO/issues/$1/sub_issues" -F sub_issue_id="$child_id" >/dev/null
+  gh api -X POST "repos/$REPO/issues/$1/sub_issues" -F sub_issue_id="$child_id" >/dev/null 2>&1 || true
 }
 epic_body() {
   printf '## Objetivo\n%s\n\n## Tareas\nLas tareas de esta épica aparecen como sub-issues abajo.\n\n## Definición de hecho\n- [ ] Todas las sub-issues cerradas\n- [ ] Tests en verde y CI pasando\n- [ ] Revisado con el subagente `code-reviewer`\n' "$1"
@@ -89,7 +101,7 @@ E6=$(issue "Épica · Mensajería con Kafka" "épica,módulo:kafka,prioridad:alt
 E7=$(issue "Épica · Frontend Angular" "épica,módulo:frontend,prioridad:alta" "$S3" 0 "$(epic_body 'Login, gráfica de precios, alertas, contratos, liquidaciones y avisos en vivo por SSE.')")
 E8=$(issue "Épica · Despliegue y E2E" "épica,módulo:infra,prioridad:alta" "$S4" 0 "$(epic_body 'Demo en Vercel + Render + Aiven y tests Playwright de los flujos de la demo.')")
 E9=$(issue "Épica · Preparar la defensa" "épica,prioridad:alta" "$S4" 0 "$(epic_body 'Pruebas manuales, README, ADRs y ensayo del guion de 15 minutos.')")
-echo "✓ Épicas #$E1–#$E9"
+echo "✓ Épicas #${E1} a #${E9}"
 
 # ---------- Tareas del Sprint 1 ----------
 T1=$(issue "T1 · Persistencia de precios horarios" "tarea,módulo:precios,prioridad:alta" "$S1" 2 "$(task_body \
@@ -151,7 +163,7 @@ T9=$(issue "T9 · Login con JWT y roles" "tarea,módulo:seguridad,prioridad:alta
 - [ ] Revisado con el subagente `security-auditor`' \
 '- Login correcto e incorrecto, 401 sin token y 403 de VIEWER al escribir' \
 'feat(security): login con JWT y roles' 5)")
-echo "✓ Tareas #$T1–#$T9"
+echo "✓ Tareas #${T1} a #${T9}"
 
 # ---------- Jerarquía épica -> tareas ----------
 for t in "$T1" "$T2" "$T3" "$T4"; do sub "$E1" "$t"; done
@@ -162,5 +174,5 @@ sub "$E5" "$T9"
 echo "✓ Sub-issues enlazadas"
 
 echo
-echo "Listo. Tablero: https://github.com/users/$OWNER/projects/$PROJECT_NUMBER"
+echo "Listo. Tablero: https://github.com/users/$OWNER/projects/${PROJECT_NUMBER}"
 echo "Abre el Project y añade una vista Board (agrupada por Status) para tener el tablero tipo Jira."

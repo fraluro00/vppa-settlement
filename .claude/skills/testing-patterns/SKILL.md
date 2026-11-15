@@ -21,3 +21,11 @@ description: Cómo escribir tests en este repo (JUnit 5 + AssertJ, Testcontainer
 ## E2E (Playwright)
 - Page objects en `e2e/pages/`. Selectores por rol o `data-testid`, nunca por clases CSS.
 - Un test por flujo de la demo: login, gráfica de precios, crear alerta, alta de contrato, ver liquidación, aviso en vivo.
+
+## Lecciones del proyecto (Spring Boot 4 + Testcontainers 2)
+- `@DataJpaTest` está en `org.springframework.boot.data.jpa.test.autoconfigure` y requiere `spring-boot-starter-data-jpa-test`. `@WebMvcTest` necesita `spring-boot-starter-webmvc-test`.
+- Testcontainers 2.x: `org.testcontainers.postgresql.PostgreSQLContainer` (no genérica). Artefactos `testcontainers-postgresql`, `testcontainers-junit-jupiter`.
+- Contenedor siempre `static` con `@Container @ServiceConnection` e imagen `postgres:16` (la misma que `docker-compose.yml`). `@AutoConfigureTestDatabase(replace = NONE)`.
+- Las queries nativas `@Modifying` llevan `flushAutomatically = true, clearAutomatically = true` para no leer entidades cacheadas.
+- Fechas `TIMESTAMPTZ`: comparar con `isAtSameInstantAs`, nunca con `isEqualTo`. Usar horas con offset `+01:00`.
+- Importes: `new BigDecimal("50.00")` y `isEqualByComparingTo`, nunca `double` ni `isEqualTo`.
