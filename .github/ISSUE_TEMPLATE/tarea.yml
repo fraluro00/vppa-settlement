@@ -1,0 +1,28 @@
+name: Tarea
+description: Unidad de trabajo de un sprint
+labels: ["tarea"]
+body:
+  - type: textarea
+    id: descripcion
+    attributes:
+      label: Descripción
+      description: Qué hay que hacer y en qué módulo.
+    validations:
+      required: true
+  - type: textarea
+    id: criterios
+    attributes:
+      label: Criterios de aceptación
+      value: |
+        - [ ] 
+    validations:
+      required: true
+  - type: textarea
+    id: tests
+    attributes:
+      label: Tests
+  - type: dropdown
+    id: story-points
+    attributes:
+      label: Story points
+      options: ["1", "2", "3", "5", "8"]
