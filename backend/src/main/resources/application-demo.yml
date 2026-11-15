@@ -1,0 +1,17 @@
+# Perfil para la demo en la nube: Render + Aiven. Todo llega por variables de entorno.
+spring:
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP}
+    security:
+      protocol: SSL
+    ssl:
+      trust-store-location: file:${KAFKA_TRUSTSTORE_PATH}
+      trust-store-password: ${KAFKA_TRUSTSTORE_PASSWORD}
+      key-store-location: file:${KAFKA_KEYSTORE_PATH}
+      key-store-password: ${KAFKA_KEYSTORE_PASSWORD}
+      key-password: ${KAFKA_KEY_PASSWORD}
+app:
+  cors:
+    allowed-origins: ${CORS_ORIGINS}
+  security:
+    jwt-secret: ${JWT_SECRET}

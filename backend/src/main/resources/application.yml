@@ -1,0 +1,32 @@
+spring:
+  application:
+    name: ppa-settlement
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/ppa}
+    username: ${DB_USER:ppa}
+    password: ${DB_PASSWORD:ppa}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:9092}
+    consumer:
+      group-id: ppa-settlement
+      auto-offset-reset: earliest
+
+app:
+  ree:
+    base-url: https://apidatos.ree.es
+  ingestion:
+    cron: "0 30 14 * * *"   # OMIE publica el precio del día siguiente sobre las 13:00
+  cors:
+    allowed-origins: ${CORS_ORIGINS:http://localhost:4200}
+  security:
+    jwt-secret: ${JWT_SECRET:dev-secret-dev-secret-dev-secret-32b}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

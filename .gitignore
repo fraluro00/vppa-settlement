@@ -1,0 +1,24 @@
+# Claude Code (local)
+CLAUDE.local.md
+.claude/settings.local.json
+
+# Secretos
+.env
+*.jks
+*.p12
+secrets/
+
+# Backend
+backend/target/
+*.iml
+.idea/
+
+# Frontend / e2e
+node_modules/
+frontend/dist/
+frontend/.angular/
+e2e/test-results/
+e2e/playwright-report/
+
+# SO
+.DS_Store
