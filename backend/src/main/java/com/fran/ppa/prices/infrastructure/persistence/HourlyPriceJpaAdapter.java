@@ -2,6 +2,7 @@ package com.fran.ppa.prices.infrastructure.persistence;
 
 import com.fran.ppa.prices.application.HourlyPriceRepository;
 import com.fran.ppa.prices.domain.HourlyPrice;
+import java.time.OffsetDateTime;
 import java.util.List;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,5 +26,13 @@ public class HourlyPriceJpaAdapter implements HourlyPriceRepository {
     @Transactional
     public void saveAll(List<HourlyPrice> prices) {
         prices.forEach(p -> jpa.upsert(p.hour(), p.priceEurMwh()));
+    }
+
+    @Override
+    public List<HourlyPrice> findInRange(OffsetDateTime fromInclusive, OffsetDateTime toExclusive) {
+        return jpa.findByHourGreaterThanEqualAndHourLessThan(fromInclusive, toExclusive)
+                .stream()
+                .map(e -> new HourlyPrice(e.getHour(), e.getPriceEurMwh()))
+                .toList();
     }
 }

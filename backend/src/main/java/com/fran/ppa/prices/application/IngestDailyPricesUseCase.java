@@ -44,10 +44,11 @@ public class IngestDailyPricesUseCase {
         this.backoff = backoff;
     }
 
-    public void ingestFor(LocalDate day) {
+    public int ingestFor(LocalDate day) {
         List<HourlyPrice> prices = fetchWithRetries(day);
         repository.saveAll(prices);
         publisher.publish(buildEvent(day, prices));
+        return prices.size();
     }
 
     private List<HourlyPrice> fetchWithRetries(LocalDate day) {
