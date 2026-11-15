@@ -2,7 +2,7 @@ spring:
   application:
     name: ppa-settlement
   datasource:
-    url: ${DB_URL:jdbc:postgresql://localhost:5432/ppa}
+    url: ${DB_URL:jdbc:postgresql://localhost:55432/ppa}
     username: ${DB_USER:ppa}
     password: ${DB_PASSWORD:ppa}
   jpa:

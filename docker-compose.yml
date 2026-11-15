@@ -7,7 +7,7 @@ services:
       POSTGRES_USER: ppa
       POSTGRES_PASSWORD: ppa
     ports:
-      - "5432:5432"
+      - "55432:5432"  # puerto poco común para no chocar con otros PostgreSQL del Mac (5432 y 5433 ocupados)
     volumes:
       - pgdata:/var/lib/postgresql/data
 
