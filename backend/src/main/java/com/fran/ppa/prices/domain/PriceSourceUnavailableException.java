@@ -1,6 +1,8 @@
 package com.fran.ppa.prices.domain;
 
-public class PriceSourceUnavailableException extends RuntimeException {
+import com.fran.ppa.shared.error.ExternalServiceUnavailableException;
+
+public class PriceSourceUnavailableException extends ExternalServiceUnavailableException {
 
     public PriceSourceUnavailableException(String message) {
         super(message);

@@ -88,4 +88,20 @@ class PriceControllerTest {
         mvc.perform(post("/api/v1/prices/ingest?date=2026-11-10"))
                 .andExpect(status().isServiceUnavailable());
     }
+
+    @Test
+    void devuelve400CuandoFaltaElParametroFrom() throws Exception {
+        mvc.perform(get("/api/v1/prices?to=2026-11-10"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.detail").exists());
+    }
+
+    @Test
+    void devuelve400CuandoFromNoEsUnaFechaValida() throws Exception {
+        mvc.perform(get("/api/v1/prices?from=abc&to=2026-11-10"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.detail").exists());
+    }
 }
