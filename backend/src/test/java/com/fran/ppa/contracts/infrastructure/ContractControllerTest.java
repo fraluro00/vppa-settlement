@@ -116,10 +116,19 @@ class ContractControllerTest {
 
     @Test
     void listaContratosDevuelve400CuandoSizeEs101() throws Exception {
-        when(listUseCase.list(any()))
-                .thenThrow(com.fran.ppa.shared.error.InvalidRequestException.class);
-
+        // PageQuery lanza InvalidRequestException en el controlador antes de llamar al use case
         mvc.perform(get("/api/v1/contracts?page=0&size=101"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void creaContratoDevuelve400CuandoPrecioTieneMasDeDosDecimales() throws Exception {
+        mvc.perform(post("/api/v1/contracts")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                            {"counterparty":"Acme","type":"VIRTUAL","technology":"SOLAR",
+                             "fixedPriceEurMwh":50.125,"capacityMw":10.00,"startDate":"2026-01-01"}
+                            """))
                 .andExpect(status().isBadRequest());
     }
 }

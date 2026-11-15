@@ -14,6 +14,7 @@ import com.fran.ppa.shared.PageResult;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -103,8 +104,8 @@ public class ContractController {
             @NotBlank String counterparty,
             @NotNull PpaType type,
             @NotNull Technology technology,
-            @NotNull @Positive BigDecimal fixedPriceEurMwh,
-            @NotNull @Positive BigDecimal capacityMw,
+            @NotNull @Positive @Digits(integer = 8, fraction = 2) BigDecimal fixedPriceEurMwh,
+            @NotNull @Positive @Digits(integer = 8, fraction = 2) BigDecimal capacityMw,
             @NotNull LocalDate startDate,
             LocalDate endDate) {}
 
@@ -112,8 +113,8 @@ public class ContractController {
             @NotBlank String counterparty,
             @NotNull PpaType type,
             @NotNull Technology technology,
-            @NotNull @Positive BigDecimal fixedPriceEurMwh,
-            @NotNull @Positive BigDecimal capacityMw,
+            @NotNull @Positive @Digits(integer = 8, fraction = 2) BigDecimal fixedPriceEurMwh,
+            @NotNull @Positive @Digits(integer = 8, fraction = 2) BigDecimal capacityMw,
             @NotNull LocalDate startDate,
             LocalDate endDate) {}
 
