@@ -29,6 +29,7 @@ Topics (máximo 5 por el plan gratuito de Aiven, máximo 2 particiones):
 - Reglas en `.claude/rules/`: se cargan solas. `pr.md` siempre; `backend-style`, `api-conventions` y `kafka-conventions` al tocar `backend/`; `frontend-style` al tocar `frontend/` o `e2e/`.
 - Skills que lanzo yo: `/revisar-cambios`, `/nuevo-evento <Evento> <topic> <productor> <consumidor>`, `/desplegar-demo`.
 - Skill automática: `testing-patterns` (úsala siempre que escribas tests).
+- Skills de diseño (terceros, solo frontend): `impeccable` para la UI del panel, las de Emil Kowalski (`emil-design-eng`, `animate`, `review-animations`, `improve-animations`, `animation-performance`, `break-ui`) para movimiento y pulido, y `design-taste-frontend` solo si se hace una landing. El panel es una herramienta interna de datos: nada de fotos de stock, shaders ni efectos de marketing.
 - Subagentes: `code-reviewer` al terminar cada funcionalidad y `security-auditor` antes de desplegar. No los lances por cada cambio pequeño.
 
 ## No hagas

@@ -22,3 +22,4 @@ e2e/playwright-report/
 
 # SO
 .DS_Store
+.claude/skills/design-taste-frontend/
