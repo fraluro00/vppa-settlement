@@ -29,7 +29,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/validate-code.sh"
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/validate-code.sh\""
           }
         ]
       }
