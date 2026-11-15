@@ -1,0 +1,50 @@
+package com.fran.ppa.prices.infrastructure;
+
+import static org.assertj.core.api.Assertions.assertThatNoException;
+
+import com.fran.ppa.prices.application.HourlyPriceRepository;
+import com.fran.ppa.prices.application.IngestDailyPricesUseCase;
+import com.fran.ppa.prices.application.PriceEventPublisher;
+import com.fran.ppa.prices.application.PriceSource;
+import com.fran.ppa.prices.domain.HourlyPrice;
+import com.fran.ppa.prices.domain.PriceSourceUnavailableException;
+import com.fran.ppa.shared.events.PriceIngested;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+class PriceIngestionJobTest {
+
+    private static final Clock RELOJ = Clock.fixed(
+            Instant.parse("2026-11-10T13:30:00Z"), ZoneId.of("Europe/Madrid"));
+
+    @Test
+    void noPropagarExcepcionCuandoRedEstaCaida() {
+        var alwaysFails = new PriceSource() {
+            @Override
+            public List<HourlyPrice> fetchDayAheadPrices(LocalDate day) {
+                throw new PriceSourceUnavailableException("sin conexión");
+            }
+        };
+        var useCase = new IngestDailyPricesUseCase(
+                alwaysFails, new NoOpRepository(), new NoOpPublisher(), RELOJ, Duration.ZERO);
+        var job = new PriceIngestionJob(useCase, RELOJ);
+
+        assertThatNoException().isThrownBy(job::ingestTomorrowPrices);
+    }
+
+    // ── Dobles de prueba ──────────────────────────────────────────────────────
+
+    static class NoOpRepository implements HourlyPriceRepository {
+        @Override public void save(HourlyPrice price) {}
+        @Override public void saveAll(List<HourlyPrice> prices) {}
+    }
+
+    static class NoOpPublisher implements PriceEventPublisher {
+        @Override public void publish(PriceIngested event) {}
+    }
+}
