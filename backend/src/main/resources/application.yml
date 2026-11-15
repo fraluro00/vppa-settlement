@@ -18,6 +18,8 @@ spring:
 app:
   ree:
     base-url: https://apidatos.ree.es
+    connect-timeout: 5s
+    read-timeout: 10s
   ingestion:
     cron: "0 30 14 * * *"   # OMIE publica el precio del día siguiente sobre las 13:00
   cors:
