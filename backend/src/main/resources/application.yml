@@ -22,6 +22,7 @@ app:
     read-timeout: 10s
   ingestion:
     cron: "0 30 14 * * *"   # OMIE publica el precio del día siguiente sobre las 13:00
+    retry-backoff: 2s
   cors:
     allowed-origins: ${CORS_ORIGINS:http://localhost:4200}
   security:
