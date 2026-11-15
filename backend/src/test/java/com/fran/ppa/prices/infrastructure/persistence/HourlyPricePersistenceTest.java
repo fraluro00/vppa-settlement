@@ -73,4 +73,21 @@ class HourlyPricePersistenceTest {
 
         assertThat(jpa.count()).isEqualTo(24);
     }
+
+    @Test
+    void recuperaPreciosEnIntervaloSemiabierto() {
+        var h00 = OffsetDateTime.parse("2026-11-10T00:00:00+01:00");
+        var h12 = OffsetDateTime.parse("2026-11-10T12:00:00+01:00");
+        var h23 = OffsetDateTime.parse("2026-11-10T23:00:00+01:00");
+        adapter.save(new HourlyPrice(h00, new BigDecimal("50.00")));
+        adapter.save(new HourlyPrice(h12, new BigDecimal("60.00")));
+        adapter.save(new HourlyPrice(h23, new BigDecimal("70.00")));
+
+        // [00:00, 23:00) → incluye 00:00 y 12:00, excluye 23:00
+        var result = adapter.findInRange(h00, h23);
+
+        assertThat(result).hasSize(2);
+        assertThat(result).anySatisfy(p -> assertThat(p.hour()).isAtSameInstantAs(h00));
+        assertThat(result).anySatisfy(p -> assertThat(p.hour()).isAtSameInstantAs(h12));
+    }
 }

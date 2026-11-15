@@ -14,6 +14,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -135,8 +136,10 @@ class IngestDailyPricesUseCaseTest {
         List<HourlyPrice> savedPrices;
         boolean throwOnSave;
 
-        @Override
-        public void save(HourlyPrice price) {}
+        @Override public void save(HourlyPrice price) {}
+        @Override public List<HourlyPrice> findInRange(OffsetDateTime f, OffsetDateTime t) {
+            return Collections.emptyList();
+        }
 
         @Override
         public void saveAll(List<HourlyPrice> prices) {

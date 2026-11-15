@@ -13,7 +13,9 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.util.Collections;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -42,6 +44,9 @@ class PriceIngestionJobTest {
     static class NoOpRepository implements HourlyPriceRepository {
         @Override public void save(HourlyPrice price) {}
         @Override public void saveAll(List<HourlyPrice> prices) {}
+        @Override public List<HourlyPrice> findInRange(OffsetDateTime f, OffsetDateTime t) {
+            return Collections.emptyList();
+        }
     }
 
     static class NoOpPublisher implements PriceEventPublisher {
