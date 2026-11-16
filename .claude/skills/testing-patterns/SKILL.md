@@ -29,3 +29,4 @@ description: Cómo escribir tests en este repo (JUnit 5 + AssertJ, Testcontainer
 - Las queries nativas `@Modifying` llevan `flushAutomatically = true, clearAutomatically = true` para no leer entidades cacheadas.
 - Fechas `TIMESTAMPTZ`: comparar con `isAtSameInstantAs`, nunca con `isEqualTo`. Usar horas con offset `+01:00`.
 - Importes: `new BigDecimal("50.00")` y `isEqualByComparingTo`, nunca `double` ni `isEqualTo`.
+- `@WebMvcTest` en Spring Boot 4 no detecta solo `SecurityConfig` ni el `GlobalExceptionHandler`: añade `@Import({SecurityConfig.class, GlobalExceptionHandler.class})`. Dobles con `@MockitoBean` (`@MockBean` ya no existe). Starters: `spring-boot-starter-webmvc-test` y `spring-boot-starter-security-test`.
