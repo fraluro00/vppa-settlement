@@ -15,3 +15,5 @@ app:
     allowed-origins: ${CORS_ORIGINS}
   security:
     jwt-secret: ${JWT_SECRET}
+    admin-password-hash: ${ADMIN_PASSWORD_HASH}
+    viewer-password-hash: ${VIEWER_PASSWORD_HASH}

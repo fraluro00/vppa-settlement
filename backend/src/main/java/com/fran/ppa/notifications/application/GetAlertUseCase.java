@@ -13,8 +13,12 @@ public class GetAlertUseCase {
         this.repository = repository;
     }
 
-    public PriceAlert get(UUID id) {
-        return repository.findById(id)
+    public PriceAlert get(UUID id, String owner) {
+        var alert = repository.findById(id)
                 .orElseThrow(() -> new AlertNotFoundException(id));
+        if (!alert.owner().equals(owner)) {
+            throw new AlertNotFoundException(id);
+        }
+        return alert;
     }
 }

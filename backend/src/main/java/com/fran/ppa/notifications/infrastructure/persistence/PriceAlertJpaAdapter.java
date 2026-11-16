@@ -31,10 +31,10 @@ public class PriceAlertJpaAdapter implements AlertRepository {
     }
 
     @Override
-    public PageResult<PriceAlert> findAll(PageQuery query) {
+    public PageResult<PriceAlert> findByOwner(String owner, PageQuery query) {
         var sort = Sort.by("createdAt").descending().and(Sort.by("id"));
         var pageable = PageRequest.of(query.page(), query.size(), sort);
-        var page = jpa.findAll(pageable);
+        var page = jpa.findByOwner(owner, pageable);
         var content = page.getContent().stream().map(PriceAlertJpaAdapter::toDomain).toList();
         return new PageResult<>(content, page.getNumber(), page.getSize(),
                 page.getTotalElements(), page.getTotalPages());

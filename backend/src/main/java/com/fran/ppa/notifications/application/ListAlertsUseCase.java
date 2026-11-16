@@ -14,7 +14,7 @@ public class ListAlertsUseCase {
         this.repository = repository;
     }
 
-    public PageResult<PriceAlert> list(PageQuery query) {
-        return repository.findAll(query);
+    public PageResult<PriceAlert> list(String owner, PageQuery query) {
+        return repository.findByOwner(owner, query);
     }
 }

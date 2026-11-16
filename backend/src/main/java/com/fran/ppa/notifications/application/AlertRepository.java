@@ -12,7 +12,7 @@ public interface AlertRepository {
 
     Optional<PriceAlert> findById(UUID id);
 
-    PageResult<PriceAlert> findAll(PageQuery query);
+    PageResult<PriceAlert> findByOwner(String owner, PageQuery query);
 
     void deleteById(UUID id);
 }
