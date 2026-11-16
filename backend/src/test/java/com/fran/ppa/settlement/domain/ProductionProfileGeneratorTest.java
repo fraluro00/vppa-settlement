@@ -2,6 +2,7 @@ package com.fran.ppa.settlement.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -96,14 +97,14 @@ class ProductionProfileGeneratorTest {
     void perfilEolicoCambiaSiCambiaSemilla() {
         var p1 = gen.generate(EnergySource.WIND, CAPACITY, horas24Nov(), 42L);
         var p2 = gen.generate(EnergySource.WIND, CAPACITY, horas24Nov(), 99L);
-        boolean alguDiferente = false;
+        boolean algunDiferente = false;
         for (int i = 0; i < p1.size(); i++) {
             if (p1.get(i).energyMwh().compareTo(p2.get(i).energyMwh()) != 0) {
-                alguDiferente = true;
+                algunDiferente = true;
                 break;
             }
         }
-        assertThat(alguDiferente).isTrue();
+        assertThat(algunDiferente).isTrue();
     }
 
     @Test
@@ -163,6 +164,14 @@ class ProductionProfileGeneratorTest {
         assertThat(perfil).hasSize(25);
         // Las dos 02:00 locales son HourlyProduction con horas distintas
         assertThat(perfil.get(2).hour()).isNotEqualTo(perfil.get(3).hour());
+    }
+
+    // ── HourlyProduction validaciones ────────────────────────────────────────
+
+    @Test
+    void hourlyProductionRechazaEnergiaNegativa() {
+        assertThatIllegalArgumentException().isThrownBy(() ->
+                new HourlyProduction(horaNov(10), new BigDecimal("-0.01")));
     }
 
     // ── EnergySource valueOf ──────────────────────────────────────────────────
