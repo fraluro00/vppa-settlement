@@ -17,7 +17,7 @@ class ProductionProfileGeneratorTest {
 
     private static final BigDecimal CAPACITY = new BigDecimal("10.00");
     private static final long SEMILLA = 42L;
-    private final ProductionProfileGenerator gen = new ProductionProfileGenerator();
+    private final ProductionProfileGenerator gen = new SyntheticProductionProfileGenerator();
 
     // Horas de noviembre (offset +01:00)
     private static OffsetDateTime horaNov(int h) {
