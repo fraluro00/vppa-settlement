@@ -2,6 +2,19 @@
 
 Monitor del precio de la luz con alertas y liquidador de contratos PPA. Spring Boot + Kafka + Angular.
 
+## Desarrollo local — credenciales
+
+| Usuario | Contraseña | Rol    |
+|---------|------------|--------|
+| admin   | admin      | ADMIN  |
+| viewer  | viewer     | VIEWER |
+
+Los hashes BCrypt de desarrollo están en `application.yml` como defaults. Para cambiarlos o para generar los hashes de producción:
+```bash
+htpasswd -bnBC 10 "" 'tu_password' | tr -d ':\n'
+```
+En producción, configura `ADMIN_PASSWORD_HASH` y `VIEWER_PASSWORD_HASH` como variables de entorno (ver `.env.example`). En el perfil `demo` (Render), la app no arranca si faltan.
+
 ## Arranque en local
 ```bash
 docker compose up -d                          # PostgreSQL, Kafka y Kafka UI (http://localhost:8090)

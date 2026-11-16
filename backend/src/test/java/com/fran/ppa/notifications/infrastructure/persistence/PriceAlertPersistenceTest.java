@@ -61,27 +61,23 @@ class PriceAlertPersistenceTest {
     }
 
     @Test
-    void listaPaginadaPorCreatedAtDescendente() {
-        var id1 = UUID.randomUUID();
-        var id2 = UUID.randomUUID();
-        var id3 = UUID.randomUUID();
+    void findByOwnerDevuelveSoloLasDelOwner() {
         jdbc.update("""
-            INSERT INTO price_alert (id, owner, threshold_eur_mwh, direction, active, created_at)
-            VALUES (?, 'A', 50.00, 'ABOVE', true, now() - interval '2 hours')
-            """, id1);
+            INSERT INTO price_alert (id, owner, threshold_eur_mwh, direction, active)
+            VALUES (?, 'alice', 50.00, 'ABOVE', true)
+            """, UUID.randomUUID());
         jdbc.update("""
-            INSERT INTO price_alert (id, owner, threshold_eur_mwh, direction, active, created_at)
-            VALUES (?, 'B', 60.00, 'BELOW', true, now() - interval '1 hour')
-            """, id2);
+            INSERT INTO price_alert (id, owner, threshold_eur_mwh, direction, active)
+            VALUES (?, 'alice', 60.00, 'BELOW', true)
+            """, UUID.randomUUID());
         jdbc.update("""
-            INSERT INTO price_alert (id, owner, threshold_eur_mwh, direction, active, created_at)
-            VALUES (?, 'C', 70.00, 'ABOVE', false, now())
-            """, id3);
+            INSERT INTO price_alert (id, owner, threshold_eur_mwh, direction, active)
+            VALUES (?, 'bob', 70.00, 'ABOVE', true)
+            """, UUID.randomUUID());
 
-        var result = adapter.findAll(new PageQuery(0, 2));
+        var result = adapter.findByOwner("alice", new PageQuery(0, 20));
 
-        assertThat(result.totalElements()).isEqualTo(3);
-        assertThat(result.content()).hasSize(2);
-        assertThat(result.content().get(0).owner()).isEqualTo("C");
+        assertThat(result.totalElements()).isEqualTo(2);
+        assertThat(result.content()).allMatch(a -> "alice".equals(a.owner()));
     }
 }

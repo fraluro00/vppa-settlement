@@ -17,16 +17,16 @@ import org.junit.jupiter.api.Test;
 
 class DeleteAlertUseCaseTest {
 
-    private static PriceAlert alerta(UUID id) {
-        return new PriceAlert(id, "demo", new BigDecimal("50.00"), AlertDirection.ABOVE, true);
+    private static PriceAlert alerta(UUID id, String owner) {
+        return new PriceAlert(id, owner, new BigDecimal("50.00"), AlertDirection.ABOVE, true);
     }
 
     @Test
-    void eliminaAlertaExistente() {
+    void eliminaAlertaDePropioOwner() {
         var id = UUID.randomUUID();
-        var repo = new TrackingRepository(id, alerta(id));
+        var repo = new TrackingRepository(id, alerta(id, "viewer"));
 
-        new DeleteAlertUseCase(repo).delete(id);
+        new DeleteAlertUseCase(repo).delete(id, "viewer");
 
         assertThat(repo.deletedIds).containsExactly(id);
     }
@@ -35,8 +35,19 @@ class DeleteAlertUseCaseTest {
     void lanzaAlertNotFoundSiNoExiste() {
         var repo = new TrackingRepository(null, null);
 
-        assertThatThrownBy(() -> new DeleteAlertUseCase(repo).delete(UUID.randomUUID()))
+        assertThatThrownBy(() -> new DeleteAlertUseCase(repo).delete(UUID.randomUUID(), "viewer"))
                 .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void borraAlertaDeOtroOwnerLanzaAlertNotFoundException() {
+        var id = UUID.randomUUID();
+        var repo = new TrackingRepository(id, alerta(id, "admin"));
+
+        assertThatThrownBy(() -> new DeleteAlertUseCase(repo).delete(id, "viewer"))
+                .isInstanceOf(AlertNotFoundException.class);
+
+        assertThat(repo.deletedIds).isEmpty();
     }
 
     static class TrackingRepository implements AlertRepository {
@@ -53,7 +64,7 @@ class DeleteAlertUseCaseTest {
         @Override public Optional<PriceAlert> findById(UUID id) {
             return id.equals(knownId) ? Optional.ofNullable(known) : Optional.empty();
         }
-        @Override public PageResult<PriceAlert> findAll(PageQuery q) {
+        @Override public PageResult<PriceAlert> findByOwner(String owner, PageQuery q) {
             return new PageResult<>(List.of(), 0, 20, 0, 0);
         }
         @Override public void deleteById(UUID id) { deletedIds.add(id); }

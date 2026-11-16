@@ -2,6 +2,7 @@ package com.fran.ppa.contracts.infrastructure;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -18,6 +19,7 @@ import com.fran.ppa.contracts.domain.PpaContract;
 import com.fran.ppa.contracts.domain.PpaType;
 import com.fran.ppa.contracts.domain.Technology;
 import com.fran.ppa.shared.PageResult;
+import com.fran.ppa.shared.security.InMemoryUserConfig;
 import com.fran.ppa.shared.security.SecurityConfig;
 import com.fran.ppa.shared.web.GlobalExceptionHandler;
 import java.math.BigDecimal;
@@ -29,11 +31,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(ContractController.class)
-@Import({SecurityConfig.class, GlobalExceptionHandler.class})
+@Import({SecurityConfig.class, GlobalExceptionHandler.class, InMemoryUserConfig.class})
 class ContractControllerTest {
 
     @Autowired MockMvc mvc;
@@ -44,6 +47,8 @@ class ContractControllerTest {
     @MockitoBean UpdateContractUseCase updateUseCase;
 
     private static final UUID ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
+
+    private static final SimpleGrantedAuthority ADMIN = new SimpleGrantedAuthority("ROLE_ADMIN");
 
     private static PpaContract contrato() {
         return new PpaContract(ID, "Acme", PpaType.VIRTUAL, Technology.SOLAR,
@@ -59,7 +64,7 @@ class ContractControllerTest {
     void creaContratoDevuelve201ConLocationHeader() throws Exception {
         when(createUseCase.create(any())).thenReturn(contrato());
 
-        mvc.perform(post("/api/v1/contracts")
+        mvc.perform(post("/api/v1/contracts").with(jwt().authorities(ADMIN))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(BODY))
                 .andExpect(status().isCreated())
@@ -72,7 +77,7 @@ class ContractControllerTest {
         when(listUseCase.list(any())).thenReturn(
                 new PageResult<>(List.of(contrato()), 0, 20, 1, 1));
 
-        mvc.perform(get("/api/v1/contracts?page=0&size=20"))
+        mvc.perform(get("/api/v1/contracts?page=0&size=20").with(jwt().authorities(ADMIN)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(1))
                 .andExpect(jsonPath("$.content[0].counterparty").value("Acme"));
@@ -82,7 +87,7 @@ class ContractControllerTest {
     void consultaContratoDevuelve200() throws Exception {
         when(getUseCase.get(ID)).thenReturn(contrato());
 
-        mvc.perform(get("/api/v1/contracts/" + ID))
+        mvc.perform(get("/api/v1/contracts/" + ID).with(jwt().authorities(ADMIN)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.technology").value("SOLAR"));
     }
@@ -91,7 +96,7 @@ class ContractControllerTest {
     void consultaContratoDevuelve404SiNoExiste() throws Exception {
         when(getUseCase.get(any())).thenThrow(new ContractNotFoundException(ID));
 
-        mvc.perform(get("/api/v1/contracts/" + ID))
+        mvc.perform(get("/api/v1/contracts/" + ID).with(jwt().authorities(ADMIN)))
                 .andExpect(status().isNotFound());
     }
 
@@ -99,7 +104,7 @@ class ContractControllerTest {
     void actualizaContratoDevuelve200() throws Exception {
         when(updateUseCase.update(any(), any())).thenReturn(contrato());
 
-        mvc.perform(put("/api/v1/contracts/" + ID)
+        mvc.perform(put("/api/v1/contracts/" + ID).with(jwt().authorities(ADMIN))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(BODY))
                 .andExpect(status().isOk())
@@ -108,7 +113,7 @@ class ContractControllerTest {
 
     @Test
     void creaContratoDevuelve400SiFaltaUnCampoObligatorio() throws Exception {
-        mvc.perform(post("/api/v1/contracts")
+        mvc.perform(post("/api/v1/contracts").with(jwt().authorities(ADMIN))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"counterparty\":\"Acme\"}"))
                 .andExpect(status().isBadRequest());
@@ -116,14 +121,13 @@ class ContractControllerTest {
 
     @Test
     void listaContratosDevuelve400CuandoSizeEs101() throws Exception {
-        // PageQuery lanza InvalidRequestException en el controlador antes de llamar al use case
-        mvc.perform(get("/api/v1/contracts?page=0&size=101"))
+        mvc.perform(get("/api/v1/contracts?page=0&size=101").with(jwt().authorities(ADMIN)))
                 .andExpect(status().isBadRequest());
     }
 
     @Test
     void creaContratoDevuelve400CuandoPrecioTieneMasDeDosDecimales() throws Exception {
-        mvc.perform(post("/api/v1/contracts")
+        mvc.perform(post("/api/v1/contracts").with(jwt().authorities(ADMIN))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                             {"counterparty":"Acme","type":"VIRTUAL","technology":"SOLAR",

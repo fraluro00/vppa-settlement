@@ -18,7 +18,9 @@ import java.math.BigDecimal;
 import java.net.URI;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -28,7 +30,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.http.HttpStatus;
 
 @RestController
 @RequestMapping("/api/v1/alerts")
@@ -51,34 +52,34 @@ public class AlertController {
     }
 
     @PostMapping
-    @Operation(summary = "Crea una alerta de precio (owner = usuario del JWT desde T9)")
-    public ResponseEntity<AlertResponse> create(@Valid @RequestBody CreateAlertRequest req) {
-        // owner hardcodeado hasta T9
-        var alert = createUseCase.create(new CreateAlertCommand("demo", req.thresholdEurMwh(), req.direction()));
+    @Operation(summary = "Crea una alerta de precio (owner = usuario del JWT)")
+    public ResponseEntity<AlertResponse> create(@Valid @RequestBody CreateAlertRequest req,
+                                                Authentication auth) {
+        var alert = createUseCase.create(new CreateAlertCommand(auth.getName(), req.thresholdEurMwh(), req.direction()));
         return ResponseEntity
                 .created(URI.create("/api/v1/alerts/" + alert.id()))
                 .body(toResponse(alert));
     }
 
     @GetMapping
-    @Operation(summary = "Lista alertas paginadas (orden: created_at desc)")
-    public AlertPageResponse list(
+    @Operation(summary = "Lista las alertas del usuario autenticado (orden: created_at desc)")
+    public AlertPageResponse list(Authentication auth,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return toPageResponse(listUseCase.list(new PageQuery(page, size)));
+        return toPageResponse(listUseCase.list(auth.getName(), new PageQuery(page, size)));
     }
 
     @GetMapping("/{id}")
-    @Operation(summary = "Consulta una alerta por ID")
-    public AlertResponse get(@PathVariable UUID id) {
-        return toResponse(getUseCase.get(id));
+    @Operation(summary = "Consulta una alerta del usuario autenticado por ID")
+    public AlertResponse get(@PathVariable UUID id, Authentication auth) {
+        return toResponse(getUseCase.get(id, auth.getName()));
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @Operation(summary = "Elimina una alerta")
-    public void delete(@PathVariable UUID id) {
-        deleteUseCase.delete(id);
+    @Operation(summary = "Elimina una alerta del usuario autenticado")
+    public void delete(@PathVariable UUID id, Authentication auth) {
+        deleteUseCase.delete(id, auth.getName());
     }
 
     private static AlertResponse toResponse(PriceAlert a) {

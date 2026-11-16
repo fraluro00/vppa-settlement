@@ -12,8 +12,11 @@ public class DeleteAlertUseCase {
         this.repository = repository;
     }
 
-    public void delete(UUID id) {
-        repository.findById(id).orElseThrow(() -> new AlertNotFoundException(id));
+    public void delete(UUID id, String owner) {
+        var alert = repository.findById(id).orElseThrow(() -> new AlertNotFoundException(id));
+        if (!alert.owner().equals(owner)) {
+            throw new AlertNotFoundException(id);
+        }
         repository.deleteById(id);
     }
 }

@@ -3,6 +3,7 @@ package com.fran.ppa.settlement.infrastructure;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -15,6 +16,7 @@ import com.fran.ppa.settlement.application.RunSettlementUseCase.RunResult;
 import com.fran.ppa.settlement.application.RunSettlementUseCase.SkippedItem;
 import com.fran.ppa.settlement.domain.Settlement;
 import com.fran.ppa.shared.PageResult;
+import com.fran.ppa.shared.security.InMemoryUserConfig;
 import com.fran.ppa.shared.security.SecurityConfig;
 import com.fran.ppa.shared.web.GlobalExceptionHandler;
 import java.math.BigDecimal;
@@ -26,11 +28,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(SettlementController.class)
-@Import({SecurityConfig.class, GlobalExceptionHandler.class})
+@Import({SecurityConfig.class, GlobalExceptionHandler.class, InMemoryUserConfig.class})
 class SettlementControllerTest {
 
     @Autowired MockMvc mvc;
@@ -39,6 +42,7 @@ class SettlementControllerTest {
     @MockitoBean ListSettlementsUseCase listUseCase;
 
     private static final UUID CONTRATO_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
+    private static final SimpleGrantedAuthority ADMIN = new SimpleGrantedAuthority("ROLE_ADMIN");
 
     private static Settlement settlement() {
         return new Settlement(
@@ -56,7 +60,7 @@ class SettlementControllerTest {
         when(runUseCase.run(eq(YearMonth.of(2026, 11))))
                 .thenReturn(new RunResult(YearMonth.of(2026, 11), settled, skipped));
 
-        mvc.perform(post("/api/v1/settlements/run?period=2026-11"))
+        mvc.perform(post("/api/v1/settlements/run?period=2026-11").with(jwt().authorities(ADMIN)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.period").value("2026-11"))
                 .andExpect(jsonPath("$.settled.length()").value(1))
@@ -70,13 +74,13 @@ class SettlementControllerTest {
     void runDevuelve409SiNoHayPrecios() throws Exception {
         when(runUseCase.run(any())).thenThrow(new NoSettlementPricesException(YearMonth.of(2026, 11)));
 
-        mvc.perform(post("/api/v1/settlements/run?period=2026-11"))
+        mvc.perform(post("/api/v1/settlements/run?period=2026-11").with(jwt().authorities(ADMIN)))
                 .andExpect(status().isConflict());
     }
 
     @Test
     void runDevuelve400SiPeriodoInvalido() throws Exception {
-        mvc.perform(post("/api/v1/settlements/run?period=foo"))
+        mvc.perform(post("/api/v1/settlements/run?period=foo").with(jwt().authorities(ADMIN)))
                 .andExpect(status().isBadRequest());
     }
 
@@ -85,7 +89,8 @@ class SettlementControllerTest {
         var page = new PageResult<>(List.of(settlement()), 0, 20, 1L, 1);
         when(listUseCase.list(eq(CONTRATO_ID), any())).thenReturn(page);
 
-        mvc.perform(get("/api/v1/settlements?contractId=" + CONTRATO_ID + "&page=0&size=20"))
+        mvc.perform(get("/api/v1/settlements?contractId=" + CONTRATO_ID + "&page=0&size=20")
+                        .with(jwt().authorities(ADMIN)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(1))
                 .andExpect(jsonPath("$.content[0].contractId").value(CONTRATO_ID.toString()))

@@ -37,7 +37,7 @@ class CreateAlertUseCaseTest {
         }
 
         @Override public Optional<PriceAlert> findById(UUID id) { return Optional.empty(); }
-        @Override public PageResult<PriceAlert> findAll(PageQuery q) {
+        @Override public PageResult<PriceAlert> findByOwner(String owner, PageQuery q) {
             return new PageResult<>(List.of(), 0, 20, 0, 0);
         }
         @Override public void deleteById(UUID id) {}
