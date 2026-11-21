@@ -31,6 +31,13 @@ class IngestDailyPricesUseCaseTest {
                 new BigDecimal("100.00"));
     }
 
+    private static IngestDailyPricesUseCase useCase(FakePriceSource source,
+                                                     RecordingRepository repo,
+                                                     RecordingPublisher publisher) {
+        var commitStep = new PriceIngestionCommitStep(repo, publisher, RELOJ);
+        return new IngestDailyPricesUseCase(source, commitStep, SIN_ESPERA);
+    }
+
     @Test
     void guardaYPublicaUnEventoConTodosLosPreciosEnElCaminoFeliz() {
         var precios = List.of(precio(0), precio(1), precio(2));
@@ -38,7 +45,7 @@ class IngestDailyPricesUseCaseTest {
         var repo = new RecordingRepository();
         var publisher = new RecordingPublisher();
 
-        new IngestDailyPricesUseCase(source, repo, publisher, RELOJ, SIN_ESPERA).ingestFor(DIA);
+        useCase(source, repo, publisher).ingestFor(DIA);
 
         assertThat(repo.savedPrices).isEqualTo(precios);
         assertThat(publisher.events).hasSize(1);
@@ -54,8 +61,7 @@ class IngestDailyPricesUseCaseTest {
         var source = new FakePriceSource(List.of(precio(0)), 0);
         var publisher = new RecordingPublisher();
 
-        new IngestDailyPricesUseCase(source, new RecordingRepository(), publisher, RELOJ, SIN_ESPERA)
-                .ingestFor(DIA);
+        useCase(source, new RecordingRepository(), publisher).ingestFor(DIA);
 
         var evento = publisher.events.get(0);
         assertThat(evento.eventId()).isNotNull();
@@ -67,8 +73,9 @@ class IngestDailyPricesUseCaseTest {
     @Test
     void lanzaExcepcionTrasLosCheatroIntentosFallidos() {
         var source = new FakePriceSource(List.of(), 999);
-        var useCase = new IngestDailyPricesUseCase(source, new RecordingRepository(),
-                new RecordingPublisher(), RELOJ, SIN_ESPERA);
+        var useCase = new IngestDailyPricesUseCase(source,
+                new PriceIngestionCommitStep(new RecordingRepository(), new RecordingPublisher(), RELOJ),
+                SIN_ESPERA);
 
         assertThatThrownBy(() -> useCase.ingestFor(DIA))
                 .isInstanceOf(PriceSourceUnavailableException.class);
@@ -82,7 +89,7 @@ class IngestDailyPricesUseCaseTest {
         var repo = new RecordingRepository();
         var publisher = new RecordingPublisher();
 
-        new IngestDailyPricesUseCase(source, repo, publisher, RELOJ, SIN_ESPERA).ingestFor(DIA);
+        useCase(source, repo, publisher).ingestFor(DIA);
 
         assertThat(source.callCount).isEqualTo(4);
         assertThat(repo.savedPrices).isEqualTo(precios);
@@ -96,8 +103,7 @@ class IngestDailyPricesUseCaseTest {
         repo.throwOnSave = true;
         var publisher = new RecordingPublisher();
 
-        assertThatThrownBy(() ->
-                new IngestDailyPricesUseCase(source, repo, publisher, RELOJ, SIN_ESPERA).ingestFor(DIA))
+        assertThatThrownBy(() -> useCase(source, repo, publisher).ingestFor(DIA))
                 .isInstanceOf(RuntimeException.class);
         assertThat(publisher.events).isEmpty();
     }
