@@ -4,8 +4,10 @@ import com.fran.ppa.notifications.application.CreateAlertCommand;
 import com.fran.ppa.notifications.application.CreateAlertUseCase;
 import com.fran.ppa.notifications.application.DeleteAlertUseCase;
 import com.fran.ppa.notifications.application.GetAlertUseCase;
+import com.fran.ppa.notifications.application.ListAlertNotificationsUseCase;
 import com.fran.ppa.notifications.application.ListAlertsUseCase;
 import com.fran.ppa.notifications.domain.AlertDirection;
+import com.fran.ppa.notifications.domain.AlertNotification;
 import com.fran.ppa.notifications.domain.PriceAlert;
 import com.fran.ppa.shared.PageQuery;
 import com.fran.ppa.shared.PageResult;
@@ -16,6 +18,7 @@ import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
 import java.net.URI;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -40,15 +43,18 @@ public class AlertController {
     private final GetAlertUseCase getUseCase;
     private final ListAlertsUseCase listUseCase;
     private final DeleteAlertUseCase deleteUseCase;
+    private final ListAlertNotificationsUseCase listNotificationsUseCase;
 
     public AlertController(CreateAlertUseCase createUseCase,
                            GetAlertUseCase getUseCase,
                            ListAlertsUseCase listUseCase,
-                           DeleteAlertUseCase deleteUseCase) {
+                           DeleteAlertUseCase deleteUseCase,
+                           ListAlertNotificationsUseCase listNotificationsUseCase) {
         this.createUseCase = createUseCase;
         this.getUseCase = getUseCase;
         this.listUseCase = listUseCase;
         this.deleteUseCase = deleteUseCase;
+        this.listNotificationsUseCase = listNotificationsUseCase;
     }
 
     @PostMapping
@@ -82,6 +88,18 @@ public class AlertController {
         deleteUseCase.delete(id, auth.getName());
     }
 
+    @GetMapping("/notifications")
+    @Operation(summary = "Lista de avisos del usuario autenticado")
+    public AlertNotificationPageResponse listNotifications(
+            Authentication auth,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        var result = listNotificationsUseCase.list(auth.getName(), new PageQuery(page, size));
+        var content = result.content().stream().map(AlertController::toNotificationResponse).toList();
+        return new AlertNotificationPageResponse(content, result.page(), result.size(),
+                result.totalElements(), result.totalPages());
+    }
+
     private static AlertResponse toResponse(PriceAlert a) {
         return new AlertResponse(a.id(), a.owner(), a.thresholdEurMwh(), a.direction(), a.active());
     }
@@ -90,6 +108,10 @@ public class AlertController {
         return new AlertPageResponse(
                 r.content().stream().map(AlertController::toResponse).toList(),
                 r.page(), r.size(), r.totalElements(), r.totalPages());
+    }
+
+    private static AlertNotificationResponse toNotificationResponse(AlertNotification n) {
+        return new AlertNotificationResponse(n.id(), n.alertId(), n.hour(), n.priceEurMwh(), n.direction());
     }
 
     record CreateAlertRequest(
@@ -102,5 +124,13 @@ public class AlertController {
 
     record AlertPageResponse(
             List<AlertResponse> content,
+            int page, int size, long totalElements, int totalPages) {}
+
+    record AlertNotificationResponse(
+            UUID id, UUID alertId, OffsetDateTime hour,
+            BigDecimal priceEurMwh, AlertDirection direction) {}
+
+    record AlertNotificationPageResponse(
+            List<AlertNotificationResponse> content,
             int page, int size, long totalElements, int totalPages) {}
 }

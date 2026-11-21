@@ -68,5 +68,6 @@ class DeleteAlertUseCaseTest {
             return new PageResult<>(List.of(), 0, 20, 0, 0);
         }
         @Override public void deleteById(UUID id) { deletedIds.add(id); }
+        @Override public List<PriceAlert> findAllActive() { return List.of(); }
     }
 }

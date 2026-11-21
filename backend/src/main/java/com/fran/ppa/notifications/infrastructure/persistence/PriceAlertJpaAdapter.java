@@ -5,6 +5,7 @@ import com.fran.ppa.notifications.domain.AlertDirection;
 import com.fran.ppa.notifications.domain.PriceAlert;
 import com.fran.ppa.shared.PageQuery;
 import com.fran.ppa.shared.PageResult;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.PageRequest;
@@ -43,6 +44,13 @@ public class PriceAlertJpaAdapter implements AlertRepository {
     @Override
     public void deleteById(UUID id) {
         jpa.deleteById(id);
+    }
+
+    @Override
+    public List<PriceAlert> findAllActive() {
+        return jpa.findByActiveTrue().stream()
+                .map(PriceAlertJpaAdapter::toDomain)
+                .toList();
     }
 
     private static PriceAlertEntity toEntity(PriceAlert a) {
