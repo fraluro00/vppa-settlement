@@ -13,7 +13,7 @@ Prueba técnica para Axpo Iberia. App full stack con dos partes:
 
 ## Comandos
 - Infra: `docker compose up -d` (Kafka UI en http://localhost:8090)
-- Backend: `cd backend && ./mvnw spring-boot:run` · tests: `./mvnw test`
+- Backend: `cd backend && ./mvnw spring-boot:run` · tests unitarios: `./mvnw test` · todos los tests (incluidos IT): `./mvnw verify`
 - Frontend: `cd frontend && npm start` · tests: `npm test`
 - E2E: `cd e2e && npx playwright test`
 

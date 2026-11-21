@@ -3,6 +3,7 @@ package com.fran.ppa.notifications.application;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fran.ppa.notifications.domain.AlertDirection;
+import com.fran.ppa.notifications.domain.AlertEvaluator;
 import com.fran.ppa.notifications.domain.AlertNotification;
 import com.fran.ppa.notifications.domain.PriceAlert;
 import com.fran.ppa.shared.PageQuery;
@@ -34,7 +35,7 @@ class EvaluateAlertsUseCaseTest {
         var alertRepo = new InMemoryAlertRepo(List.of(alert));
         var notifRepo = new CapturingNotificationRepo();
         var publisher = new CapturingNotificationPublisher();
-        var useCase = new EvaluateAlertsUseCase(alertRepo, notifRepo, publisher);
+        var useCase = new EvaluateAlertsUseCase(alertRepo, notifRepo, publisher, new AlertEvaluator());
 
         useCase.evaluate(evento(new BigDecimal("60.00")));
 
@@ -49,7 +50,7 @@ class EvaluateAlertsUseCaseTest {
         var alertRepo = new InMemoryAlertRepo(List.of(alert));
         var notifRepo = new CapturingNotificationRepo();
         var publisher = new CapturingNotificationPublisher();
-        var useCase = new EvaluateAlertsUseCase(alertRepo, notifRepo, publisher);
+        var useCase = new EvaluateAlertsUseCase(alertRepo, notifRepo, publisher, new AlertEvaluator());
 
         useCase.evaluate(evento(new BigDecimal("60.00")));
         notifRepo.returnEmpty = true;
@@ -64,7 +65,7 @@ class EvaluateAlertsUseCaseTest {
         var alertRepo = new InMemoryAlertRepo(List.of(alert));
         var notifRepo = new CapturingNotificationRepo();
         var publisher = new CapturingNotificationPublisher();
-        var useCase = new EvaluateAlertsUseCase(alertRepo, notifRepo, publisher);
+        var useCase = new EvaluateAlertsUseCase(alertRepo, notifRepo, publisher, new AlertEvaluator());
 
         useCase.evaluate(evento(new BigDecimal("60.00")));
 

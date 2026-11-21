@@ -20,14 +20,16 @@ public class EvaluateAlertsUseCase {
     private final AlertRepository alertRepository;
     private final AlertNotificationRepository notificationRepository;
     private final NotificationPublisher notificationPublisher;
-    private final AlertEvaluator evaluator = new AlertEvaluator();
+    private final AlertEvaluator evaluator;
 
     public EvaluateAlertsUseCase(AlertRepository alertRepository,
                                   AlertNotificationRepository notificationRepository,
-                                  NotificationPublisher notificationPublisher) {
+                                  NotificationPublisher notificationPublisher,
+                                  AlertEvaluator evaluator) {
         this.alertRepository = alertRepository;
         this.notificationRepository = notificationRepository;
         this.notificationPublisher = notificationPublisher;
+        this.evaluator = evaluator;
     }
 
     @Transactional

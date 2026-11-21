@@ -22,6 +22,11 @@ description: Cómo escribir tests en este repo (JUnit 5 + AssertJ, Testcontainer
 - Page objects en `e2e/pages/`. Selectores por rol o `data-testid`, nunca por clases CSS.
 - Un test por flujo de la demo: login, gráfica de precios, crear alerta, alta de contrato, ver liquidación, aviso en vivo.
 
+## Separación unitarios / IT
+- Los tests `*IT.java` los ejecuta **maven-failsafe-plugin** (`./mvnw verify`). Surefire (`./mvnw test`) solo corre los `*Test.java`.
+- CI usa `./mvnw verify` para incluir ambos grupos. En local, `./mvnw test` para ciclo rápido; `./mvnw verify` antes de commit/PR.
+- Regla: cualquier test que levante Testcontainers debe nombrarse `*IT.java`.
+
 ## Integración Kafka (desde T12)
 - Clase base `AbstractKafkaIT` en `shared/kafka/`: `@SpringBootTest` con `KafkaContainer` y `PostgreSQLContainer` como campos `protected static` arrancados en `static {}`. Sin `@Testcontainers`/`@Container` para que el contexto de Spring se cachee entre clases.
 - `@ServiceConnection` en los campos `static` propaga bootstrap servers y datasource a Spring Boot sin `@DynamicPropertySource`.
