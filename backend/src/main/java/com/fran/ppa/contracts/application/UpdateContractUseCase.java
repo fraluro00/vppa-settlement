@@ -6,6 +6,7 @@ import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 @Component
 public class UpdateContractUseCase {
@@ -22,6 +23,7 @@ public class UpdateContractUseCase {
         this.clock = clock;
     }
 
+    @Transactional
     public PpaContract update(UUID id, UpdateContractCommand cmd) {
         repository.findById(id).orElseThrow(() -> new ContractNotFoundException(id));
         var updated = new PpaContract(

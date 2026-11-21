@@ -21,6 +21,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 @Component
 public class SettleContractUseCase {
@@ -45,6 +46,7 @@ public class SettleContractUseCase {
         this.clock = clock;
     }
 
+    @Transactional
     public SettleOutcome settle(ContractForSettlement contract, YearMonth period,
                                 List<SpotHourlyPrice> allPrices) {
         var trancheStart = trancheStart(contract, period);

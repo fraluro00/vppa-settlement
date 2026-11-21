@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatNoException;
 import com.fran.ppa.prices.application.HourlyPriceRepository;
 import com.fran.ppa.prices.application.IngestDailyPricesUseCase;
 import com.fran.ppa.prices.application.PriceEventPublisher;
+import com.fran.ppa.prices.application.PriceIngestionCommitStep;
 import com.fran.ppa.prices.application.PriceSource;
 import com.fran.ppa.prices.domain.HourlyPrice;
 import com.fran.ppa.prices.domain.PriceSourceUnavailableException;
@@ -32,8 +33,8 @@ class PriceIngestionJobTest {
                 throw new PriceSourceUnavailableException("sin conexión");
             }
         };
-        var useCase = new IngestDailyPricesUseCase(
-                alwaysFails, new NoOpRepository(), new NoOpPublisher(), RELOJ, Duration.ZERO);
+        var commitStep = new PriceIngestionCommitStep(new NoOpRepository(), new NoOpPublisher(), RELOJ);
+        var useCase = new IngestDailyPricesUseCase(alwaysFails, commitStep, Duration.ZERO);
         var job = new PriceIngestionJob(useCase, RELOJ);
 
         assertThatNoException().isThrownBy(job::ingestTomorrowPrices);

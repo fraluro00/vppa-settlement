@@ -12,7 +12,6 @@ spring:
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:9092}
     consumer:
-      group-id: ppa-settlement
       auto-offset-reset: earliest
   mvc:
     log-request-details: false   # evita que la query string aparezca en logs de Spring MVC

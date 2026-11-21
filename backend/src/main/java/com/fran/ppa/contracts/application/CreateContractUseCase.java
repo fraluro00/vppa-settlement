@@ -6,6 +6,7 @@ import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 @Component
 public class CreateContractUseCase {
@@ -22,6 +23,7 @@ public class CreateContractUseCase {
         this.clock = clock;
     }
 
+    @Transactional
     public PpaContract create(CreateContractCommand cmd) {
         var contract = new PpaContract(
                 UUID.randomUUID(),

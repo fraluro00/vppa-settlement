@@ -22,6 +22,15 @@ description: Cómo escribir tests en este repo (JUnit 5 + AssertJ, Testcontainer
 - Page objects en `e2e/pages/`. Selectores por rol o `data-testid`, nunca por clases CSS.
 - Un test por flujo de la demo: login, gráfica de precios, crear alerta, alta de contrato, ver liquidación, aviso en vivo.
 
+## Integración Kafka (desde T12)
+- Clase base `AbstractKafkaIT` en `shared/kafka/`: `@SpringBootTest` con `KafkaContainer` y `PostgreSQLContainer` como campos `protected static` arrancados en `static {}`. Sin `@Testcontainers`/`@Container` para que el contexto de Spring se cachee entre clases.
+- `@ServiceConnection` en los campos `static` propaga bootstrap servers y datasource a Spring Boot sin `@DynamicPropertySource`.
+- Consumidor de prueba: `KafkaConsumer<String, String>` con `group.id` aleatorio; filtra por clave (`rec.key().equals(key)`), nunca por orden de llegada.
+- Espera asíncrona con `Awaitility.await().atMost(10, SECONDS).untilAsserted(...)`.
+- Test de rollback: `txTemplate.executeWithoutResult(status -> { publisher.publish(...); throw new RuntimeException("boom"); })` + `await().during(2s).atMost(3s).untilAsserted(() -> assertThat(pollByKey(...)).isNull())`.
+- Test de `fallbackExecution`: llama `publisher.publish(event)` **sin** envolver en transacción → el mensaje SÍ llega (porque `fallbackExecution=true`).
+- `ApplicationContextTest`: `@SpringBootTest @TestPropertySource(properties = "spring.kafka.bootstrap-servers=localhost:1")` con solo `PostgreSQLContainer` → garantiza que `KafkaAdmin.fatalIfBrokerNotAvailable=false` no tumba el contexto en CI.
+
 ## Lecciones del proyecto (Spring Boot 4 + Testcontainers 2)
 - `@DataJpaTest` está en `org.springframework.boot.data.jpa.test.autoconfigure` y requiere `spring-boot-starter-data-jpa-test`. `@WebMvcTest` necesita `spring-boot-starter-webmvc-test`.
 - Testcontainers 2.x: `org.testcontainers.postgresql.PostgreSQLContainer` (no genérica). Artefactos `testcontainers-postgresql`, `testcontainers-junit-jupiter`.
