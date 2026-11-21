@@ -17,3 +17,4 @@ Al suscribirse al canal SSE (`GET /api/v1/notifications/stream`), se capturan la
 - No hay acoplamiento entre el módulo `settlement` (que produce el evento SSE) y la lista de usuarios administradores.
 - Si el modelo de roles crece, basta añadir nuevas llamadas a `broadcastToRole` sin tocar la infraestructura del canal.
 - Las authorities se fijan en el momento de la suscripción: si un usuario cambia de rol, debe reconectar el SSE.
+- Si el token JWT caduca o se revoca, el suscriptor sigue recibiendo eventos ADMIN hasta que el `SseEmitter` expire (máximo 5 min). Esta ventana de exposición es conocida y aceptada en el contexto de red interna.

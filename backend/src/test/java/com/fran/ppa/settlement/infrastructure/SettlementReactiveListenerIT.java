@@ -77,8 +77,8 @@ class SettlementReactiveListenerIT extends AbstractKafkaIT {
     private void insertHourlyPrices(LocalDate date, ZoneOffset offset) {
         for (int h = 0; h < 24; h++) {
             var hour = date.atStartOfDay().atOffset(offset).plusHours(h);
-            jdbc.update("INSERT INTO hourly_price (hour, price_eur_mwh) VALUES (?, 45.00) ON CONFLICT DO NOTHING",
-                    Timestamp.from(hour.toInstant()));
+            jdbc.update("INSERT INTO hourly_price (hour, price_eur_mwh) VALUES (?, ?) ON CONFLICT DO NOTHING",
+                    Timestamp.from(hour.toInstant()), new BigDecimal("45.00"));
         }
     }
 
