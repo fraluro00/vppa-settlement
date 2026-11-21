@@ -9,13 +9,13 @@ import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
 @Component
-public class PriceIngestedKafkaListener {
+class PriceIngestedKafkaListener {
 
     private static final Logger log = LoggerFactory.getLogger(PriceIngestedKafkaListener.class);
 
     private final EvaluateAlertsUseCase evaluateAlertsUseCase;
 
-    public PriceIngestedKafkaListener(EvaluateAlertsUseCase evaluateAlertsUseCase) {
+    PriceIngestedKafkaListener(EvaluateAlertsUseCase evaluateAlertsUseCase) {
         this.evaluateAlertsUseCase = evaluateAlertsUseCase;
     }
 
