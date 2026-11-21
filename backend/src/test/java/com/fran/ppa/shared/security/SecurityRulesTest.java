@@ -17,6 +17,7 @@ import com.fran.ppa.contracts.infrastructure.ContractController;
 import com.fran.ppa.notifications.application.CreateAlertUseCase;
 import com.fran.ppa.notifications.application.DeleteAlertUseCase;
 import com.fran.ppa.notifications.application.GetAlertUseCase;
+import com.fran.ppa.notifications.application.ListAlertNotificationsUseCase;
 import com.fran.ppa.notifications.application.ListAlertsUseCase;
 import com.fran.ppa.notifications.domain.AlertDirection;
 import com.fran.ppa.notifications.domain.PriceAlert;
@@ -57,6 +58,7 @@ class SecurityRulesTest {
     @MockitoBean GetAlertUseCase getAlertUseCase;
     @MockitoBean ListAlertsUseCase listAlertsUseCase;
     @MockitoBean DeleteAlertUseCase deleteAlertUseCase;
+    @MockitoBean ListAlertNotificationsUseCase listAlertNotificationsUseCase;
 
     private static final SimpleGrantedAuthority VIEWER = new SimpleGrantedAuthority("ROLE_VIEWER");
 

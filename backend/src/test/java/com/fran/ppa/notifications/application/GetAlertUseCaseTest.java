@@ -64,5 +64,6 @@ class GetAlertUseCaseTest {
             return new PageResult<>(List.of(), 0, 20, 0, 0);
         }
         @Override public void deleteById(UUID id) {}
+        @Override public List<PriceAlert> findAllActive() { return List.of(); }
     }
 }

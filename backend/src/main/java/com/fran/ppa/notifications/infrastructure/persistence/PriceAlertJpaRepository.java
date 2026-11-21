@@ -8,4 +8,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 interface PriceAlertJpaRepository extends JpaRepository<PriceAlertEntity, UUID> {
 
     Page<PriceAlertEntity> findByOwner(String owner, Pageable pageable);
+
+    java.util.List<PriceAlertEntity> findByActiveTrue();
 }

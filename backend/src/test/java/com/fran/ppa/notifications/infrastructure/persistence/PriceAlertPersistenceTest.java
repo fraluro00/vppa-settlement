@@ -32,6 +32,7 @@ class PriceAlertPersistenceTest {
     @Autowired PriceAlertJpaAdapter adapter;
     @Autowired PriceAlertJpaRepository jpa;
     @Autowired JdbcTemplate jdbc;
+    @Autowired jakarta.persistence.EntityManager entityManager;
 
     private static PriceAlert alerta() {
         return new PriceAlert(UUID.randomUUID(), "demo",
@@ -58,6 +59,25 @@ class PriceAlertPersistenceTest {
         adapter.deleteById(a.id());
 
         assertThat(adapter.findById(a.id())).isEmpty();
+    }
+
+    @Test
+    void borrarAlertaEliminaSusNotificaciones() {
+        var a = alerta();
+        adapter.save(a);
+        entityManager.flush();
+        jdbc.update("""
+                INSERT INTO alert_notification (id, alert_id, owner, hour, price_eur_mwh, direction)
+                VALUES (?, ?, 'demo', now(), 60.00, 'ABOVE')
+                """, UUID.randomUUID(), a.id());
+
+        adapter.deleteById(a.id());
+        entityManager.flush();
+
+        var count = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM alert_notification WHERE alert_id = ?",
+                Long.class, a.id());
+        assertThat(count).isZero();
     }
 
     @Test

@@ -18,14 +18,17 @@ import com.fran.ppa.notifications.application.CreateAlertCommand;
 import com.fran.ppa.notifications.application.CreateAlertUseCase;
 import com.fran.ppa.notifications.application.DeleteAlertUseCase;
 import com.fran.ppa.notifications.application.GetAlertUseCase;
+import com.fran.ppa.notifications.application.ListAlertNotificationsUseCase;
 import com.fran.ppa.notifications.application.ListAlertsUseCase;
 import com.fran.ppa.notifications.domain.AlertDirection;
+import com.fran.ppa.notifications.domain.AlertNotification;
 import com.fran.ppa.notifications.domain.PriceAlert;
 import com.fran.ppa.shared.PageResult;
 import com.fran.ppa.shared.security.InMemoryUserConfig;
 import com.fran.ppa.shared.security.SecurityConfig;
 import com.fran.ppa.shared.web.GlobalExceptionHandler;
 import java.math.BigDecimal;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -48,6 +51,7 @@ class AlertControllerTest {
     @MockitoBean GetAlertUseCase getUseCase;
     @MockitoBean ListAlertsUseCase listUseCase;
     @MockitoBean DeleteAlertUseCase deleteUseCase;
+    @MockitoBean ListAlertNotificationsUseCase listNotificationsUseCase;
 
     private static final UUID ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
     private static final SimpleGrantedAuthority VIEWER = new SimpleGrantedAuthority("ROLE_VIEWER");
@@ -153,5 +157,22 @@ class AlertControllerTest {
         mvc.perform(delete("/api/v1/alerts/" + ID)
                         .with(jwt().jwt(j -> j.subject("viewer")).authorities(VIEWER)))
                 .andExpect(status().isNotFound());
+    }
+
+    // ── Notificaciones ────────────────────────────────────────────────────────
+
+    @Test
+    void listaNotificacionesSolasDelOwner() throws Exception {
+        var notif = new AlertNotification(ID, ID, "viewer",
+                OffsetDateTime.parse("2026-11-01T10:00:00+01:00"),
+                new BigDecimal("60.00"), AlertDirection.ABOVE);
+        when(listNotificationsUseCase.list(eq("viewer"), any()))
+                .thenReturn(new PageResult<>(List.of(notif), 0, 20, 1, 1));
+
+        mvc.perform(get("/api/v1/alerts/notifications?page=0&size=20")
+                        .with(jwt().jwt(j -> j.subject("viewer")).authorities(VIEWER)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].alertId").value(ID.toString()));
     }
 }
