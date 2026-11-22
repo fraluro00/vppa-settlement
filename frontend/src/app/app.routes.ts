@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { adminGuard, authGuard, guestGuard } from './core/auth/auth.guard';
+import { authGuard, guestGuard } from './core/auth/auth.guard';
 
 export const routes: Routes = [
   {
@@ -39,5 +39,3 @@ export const routes: Routes = [
   },
   { path: '**', redirectTo: 'precios' },
 ];
-
-export { adminGuard };

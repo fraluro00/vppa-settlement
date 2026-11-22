@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { HttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -9,18 +10,11 @@ import { AuthService } from './auth.service';
 import { ToastService } from '../toast/toast.service';
 import { API_URL } from '../api/api.config';
 
-// vi.fn() is callable like Signal<T>, cast via unknown to bypass structural check
 function makeAuthStub(token: string | null = 'my-token') {
   return {
-    token: Object.assign(
-      vi.fn(() => token),
-      { [Symbol.for('angular:signal')]: true },
-    ),
+    token: signal(token),
     logout: vi.fn(),
-    isAuthenticated: Object.assign(
-      vi.fn(() => true),
-      { [Symbol.for('angular:signal')]: true },
-    ),
+    isAuthenticated: signal(true),
   } as unknown as AuthService;
 }
 

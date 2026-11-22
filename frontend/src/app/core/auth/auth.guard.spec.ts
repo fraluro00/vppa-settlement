@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import {
   ActivatedRouteSnapshot,
@@ -5,14 +6,14 @@ import {
   provideRouter,
   RouterStateSnapshot,
 } from '@angular/router';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { adminGuard, authGuard, guestGuard } from './auth.guard';
 import { AuthService } from './auth.service';
 
 function makeAuth(isAuthenticated: boolean, isAdmin = false): unknown {
   return {
-    isAuthenticated: Object.assign(() => isAuthenticated, { [Symbol.for('angular:signal')]: true }),
-    isAdmin: Object.assign(() => isAdmin, { [Symbol.for('angular:signal')]: true }),
+    isAuthenticated: signal(isAuthenticated),
+    isAdmin: signal(isAdmin),
   };
 }
 

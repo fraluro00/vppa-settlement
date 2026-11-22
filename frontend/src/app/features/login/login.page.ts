@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router } from '@angular/router';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { AuthService } from '../../core/auth/auth.service';
 
@@ -29,7 +28,7 @@ function isSafeReturnUrl(url: string | null): url is string {
             <input
               id="username"
               class="input"
-              [class.input--error]="showError"
+              [class.input--error]="showError()"
               formControlName="username"
               type="text"
               autocomplete="username"
@@ -43,7 +42,7 @@ function isSafeReturnUrl(url: string | null): url is string {
             <input
               id="password"
               class="input"
-              [class.input--error]="showError"
+              [class.input--error]="showError()"
               formControlName="password"
               type="password"
               autocomplete="current-password"
@@ -52,7 +51,7 @@ function isSafeReturnUrl(url: string | null): url is string {
             />
           </div>
 
-          @if (showError) {
+          @if (showError()) {
             <p class="login-error" role="alert" data-testid="login-error">
               Usuario o contraseña incorrectos
             </p>
@@ -130,7 +129,7 @@ export class LoginPage {
   private readonly fb = inject(FormBuilder);
 
   protected readonly loading = signal(false);
-  protected showError = false;
+  protected readonly showError = signal(false);
 
   protected readonly form = this.fb.nonNullable.group({
     username: ['', Validators.required],
@@ -139,19 +138,21 @@ export class LoginPage {
 
   protected onSubmit(): void {
     if (this.form.invalid || this.loading()) return;
-    this.showError = false;
+    this.showError.set(false);
     this.loading.set(true);
 
     const { username, password } = this.form.getRawValue();
     this.auth.login(username, password).subscribe({
       next: () => {
         const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl');
-        this.router.navigateByUrl(isSafeReturnUrl(returnUrl) ? returnUrl : '/precios');
+        this.router
+          .navigateByUrl(isSafeReturnUrl(returnUrl) ? returnUrl : '/precios')
+          .finally(() => this.loading.set(false));
       },
       error: (err: unknown) => {
         this.loading.set(false);
         if (err instanceof HttpErrorResponse && err.status === 401) {
-          this.showError = true;
+          this.showError.set(true);
         }
       },
     });

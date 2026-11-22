@@ -15,7 +15,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const toast = inject(ToastService);
 
   const isApi = req.url.startsWith(API_URL);
-  const isLogin = req.url.includes(LOGIN_PATH);
+  const isLogin = isApi && req.url.includes(LOGIN_PATH);
 
   const outReq =
     isApi && auth.token()
@@ -24,7 +24,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
 
   return next(outReq).pipe(
     catchError((err: unknown) => {
-      if (err instanceof HttpErrorResponse) {
+      if (err instanceof HttpErrorResponse && isApi) {
         if (err.status === 401 && !isLogin) {
           auth.logout();
           router.navigate(['/login']);
