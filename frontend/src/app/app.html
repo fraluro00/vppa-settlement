@@ -1,9 +1,24 @@
-<header class="topbar">
-  <span class="brand">PPA Settlement</span>
-  <nav>
-    <a routerLink="/panel" routerLinkActive="active">Panel</a>
-  </nav>
-</header>
+@if (auth.isAuthenticated()) {
+  <header class="topbar">
+    <span class="brand">PPA Settlement</span>
+    <nav class="topbar-nav">
+      <a routerLink="/precios" routerLinkActive="active" data-testid="nav-precios">Precios</a>
+      <a routerLink="/contratos" routerLinkActive="active" data-testid="nav-contratos">Contratos</a>
+      <a routerLink="/liquidaciones" routerLinkActive="active" data-testid="nav-liquidaciones"
+        >Liquidaciones</a
+      >
+      <a routerLink="/alertas" routerLinkActive="active" data-testid="nav-alertas">Alertas</a>
+    </nav>
+    <div class="topbar-user">
+      <span data-testid="user-name">{{ auth.username() }}</span>
+      <span class="role-badge" data-testid="user-role">{{ auth.role() }}</span>
+      <button class="btn-logout" type="button" (click)="logout()" data-testid="btn-logout">
+        Cerrar sesión
+      </button>
+    </div>
+  </header>
+}
 <main class="content">
   <router-outlet />
 </main>
+<app-toast />
