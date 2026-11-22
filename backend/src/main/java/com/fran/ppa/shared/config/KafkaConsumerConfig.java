@@ -69,6 +69,8 @@ class KafkaConsumerConfig {
             }
         };
         var backOff = new ExponentialBackOffWithMaxRetries(3);
+        backOff.setInitialInterval(1_000);
+        backOff.setMultiplier(2.0);
         var handler = new DefaultErrorHandler(recoverer, backOff);
         handler.addNotRetryableExceptions(
                 DeserializationException.class,

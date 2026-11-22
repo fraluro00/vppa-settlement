@@ -9,10 +9,12 @@ import com.fran.ppa.shared.events.Topics;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
@@ -26,11 +28,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.config.TopicBuilder;
 import org.springframework.kafka.core.KafkaTemplate;
-import org.apache.kafka.clients.admin.NewTopic;
-import org.springframework.context.annotation.Bean;
 
 class KafkaErrorHandlingIT extends AbstractKafkaIT {
 
@@ -56,10 +57,12 @@ class KafkaErrorHandlingIT extends AbstractKafkaIT {
 
     @Autowired KafkaTemplate<String, Object> kafkaTemplate;
     KafkaConsumer<String, String> dltConsumer;
+    final List<ConsumerRecord<String, String>> dltRecords = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
         DltProbeConfig.callCount.set(0);
+        dltRecords.clear();
         dltConsumer = new KafkaConsumer<>(Map.of(
                 ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, kafka.getBootstrapServers(),
                 ConsumerConfig.GROUP_ID_CONFIG, "it-dlt-" + UUID.randomUUID(),
@@ -87,7 +90,8 @@ class KafkaErrorHandlingIT extends AbstractKafkaIT {
 
         // El mensaje llega a DLT con cabeceras de origen
         await().atMost(10, SECONDS).untilAsserted(() -> {
-            var rec = findByKey(dltConsumer, key);
+            drainDlt();
+            var rec = findByKey(key);
             assertThat(rec).isNotNull();
             assertThat(headerValue(rec, "kafka_dlt-original-topic")).isEqualTo(DltProbeConfig.PROBE_TOPIC);
             assertThat(headerValue(rec, "kafka_dlt-exception-fqcn")).contains("ListenerExecutionFailedException");
@@ -106,9 +110,10 @@ class KafkaErrorHandlingIT extends AbstractKafkaIT {
 
         // DeserializationException no reintentable: va directo a DLT sin invocar al listener
         await().atMost(10, SECONDS).untilAsserted(() -> {
-            var rec = findByKey(dltConsumer, poisonKey);
-            assertThat(rec).isNotNull();
-            assertThat(headerValue(rec, "kafka_dlt-original-topic")).isEqualTo(DltProbeConfig.PROBE_TOPIC);
+            drainDlt();
+            assertThat(findByKey(poisonKey)).isNotNull();
+            assertThat(headerValue(findByKey(poisonKey), "kafka_dlt-original-topic"))
+                    .isEqualTo(DltProbeConfig.PROBE_TOPIC);
         });
         assertThat(DltProbeConfig.callCount.get()).isEqualTo(0);
 
@@ -121,12 +126,12 @@ class KafkaErrorHandlingIT extends AbstractKafkaIT {
                 assertThat(DltProbeConfig.callCount.get()).isGreaterThan(0));
     }
 
-    private ConsumerRecord<String, String> findByKey(KafkaConsumer<String, String> consumer, String key) {
-        var records = consumer.poll(Duration.ofMillis(500));
-        for (var rec : records) {
-            if (key.equals(rec.key())) return rec;
-        }
-        return null;
+    private void drainDlt() {
+        dltConsumer.poll(Duration.ofMillis(500)).forEach(dltRecords::add);
+    }
+
+    private ConsumerRecord<String, String> findByKey(String key) {
+        return dltRecords.stream().filter(r -> key.equals(r.key())).findFirst().orElse(null);
     }
 
     private String headerValue(ConsumerRecord<String, String> rec, String headerName) {

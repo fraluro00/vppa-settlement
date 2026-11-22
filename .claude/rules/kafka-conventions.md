@@ -24,8 +24,8 @@ Límite del plan gratuito de Aiven: **5 topics, 2 particiones**. Hoy usamos 4.
 ## Consumidores
 - **Idempotentes siempre**: un mismo evento procesado dos veces deja el mismo estado (upsert + clave única).
 - Sin lógica de negocio en el `@KafkaListener`: delega en un caso de uso de `application`.
-- `DefaultErrorHandler` con backoff exponencial (`ExponentialBackOffWithMaxRetries(3)`) en `shared/config/KafkaConsumerConfig`. Tras 3 reintentos, `DeadLetterPublishingRecoverer` envía el mensaje a `events.dlt` con cabeceras de error.
-- **No reintentables** (van directos a DLT): `DeserializationException`, `InvalidRequestException`, `ConflictException`.
+- `DefaultErrorHandler` con backoff exponencial (inicial 1 s, multiplicador ×2, 3 reintentos) en `shared/config/KafkaConsumerConfig`. Tras agotar los reintentos, `DeadLetterPublishingRecoverer` envía el mensaje a `events.dlt` con cabeceras de error.
+- **No reintentables** (van directos a DLT sin reintentos): `DeserializationException`, `InvalidRequestException`, `ConflictException` (y subclases de estas últimas, p. ej. `NoSettlementPricesException`).
 - El template DLT usa `DelegatingByTypeSerializer(byte[] → ByteArraySerializer, Object → JSON)` para preservar los bytes originales de un poison pill.
 
 ## Tests
