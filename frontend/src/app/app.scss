@@ -1,11 +1,83 @@
 .topbar {
   display: flex;
-  gap: 2rem;
   align-items: center;
-  padding: 0.75rem 1.5rem;
-  border-bottom: 1px solid #e0e0e0;
+  height: 44px;
+  background: var(--color-header);
+  padding: 0 var(--space-6);
+  gap: var(--space-6);
 }
-.brand { font-weight: 600; }
-nav a { margin-right: 1rem; text-decoration: none; }
-nav a.active { font-weight: 600; }
-.content { padding: 1.5rem; }
+
+.brand {
+  font-size: var(--text-base);
+  font-weight: 600;
+  color: var(--color-on-header);
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.topbar-nav {
+  display: flex;
+  align-items: center;
+  flex: 1;
+
+  a {
+    padding: 0 var(--space-4);
+    height: 44px;
+    line-height: 44px;
+    font-size: var(--text-base);
+    color: var(--color-on-header-dim);
+    text-decoration: none;
+    border-bottom: 2px solid transparent;
+    transition:
+      color var(--transition-fast),
+      border-color var(--transition-fast);
+
+    &:hover {
+      color: var(--color-on-header);
+    }
+
+    &.active {
+      color: var(--color-on-header);
+      border-bottom-color: var(--color-primary);
+    }
+  }
+}
+
+.topbar-user {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-left: auto;
+  font-size: var(--text-sm);
+  color: var(--color-on-header-dim);
+}
+
+.role-badge {
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--color-on-header-dim);
+  background: rgba(255, 255, 255, 0.1);
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-sm);
+}
+
+.btn-logout {
+  background: none;
+  border: none;
+  font-size: var(--text-sm);
+  color: var(--color-on-header-dim);
+  cursor: pointer;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  transition: color var(--transition-fast);
+
+  &:hover {
+    color: var(--color-on-header);
+  }
+}
+
+.content {
+  min-height: calc(100vh - 44px);
+}
