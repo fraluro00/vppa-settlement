@@ -31,7 +31,9 @@ function maxRangeValidator(group: AbstractControl): ValidationErrors | null {
   const from = group.get('from')?.value as string;
   const to = group.get('to')?.value as string;
   if (!from || !to) return null;
-  const diff = (new Date(to).getTime() - new Date(from).getTime()) / (1000 * 60 * 60 * 24);
+  // YYYY-MM-DD strings are parsed as UTC midnight, so the division is exact.
+  // Math.round guards against any sub-ms floating-point drift.
+  const diff = Math.round((new Date(to).getTime() - new Date(from).getTime()) / 86_400_000);
   return diff > 30 ? { maxRange: true } : null;
 }
 
@@ -93,7 +95,7 @@ function maxRangeValidator(group: AbstractControl): ValidationErrors | null {
                 type="date"
                 class="input ingest-date-input"
                 [value]="ingestDate()"
-                (change)="ingestDate.set($any($event.target).value)"
+                (change)="onIngestDateChange($event)"
                 data-testid="input-ingest-date"
               />
               <button
@@ -121,7 +123,11 @@ function maxRangeValidator(group: AbstractControl): ValidationErrors | null {
         <div class="metrics-row">
           <div class="metric-card">
             <div class="metric-label">Precio medio</div>
-            <div class="metric-value numeric" data-testid="price-avg">
+            <div
+              class="metric-value numeric"
+              [class.value--negative]="summary()!.avg < 0"
+              data-testid="price-avg"
+            >
               {{ summary()!.avg | number: '1.2-2' }} €/MWh
             </div>
           </div>
@@ -134,7 +140,11 @@ function maxRangeValidator(group: AbstractControl): ValidationErrors | null {
           </div>
           <div class="metric-card">
             <div class="metric-label">Precio mínimo</div>
-            <div class="metric-value numeric" data-testid="price-min">
+            <div
+              class="metric-value numeric"
+              [class.value--negative]="summary()!.min.value < 0"
+              data-testid="price-min"
+            >
               {{ summary()!.min.value | number: '1.2-2' }} €/MWh
             </div>
             <div class="metric-sub">{{ formatHour(summary()!.min.hour) }}</div>
@@ -182,8 +192,10 @@ function maxRangeValidator(group: AbstractControl): ValidationErrors | null {
                 <tbody>
                   @for (p of prices(); track p.hour) {
                     <tr>
-                      <td>{{ formatHour(p.hour) }}</td>
-                      <td class="numeric">{{ p.priceEurMwh | number: '1.2-2' }}</td>
+                      <td class="hora-cell">{{ formatHour(p.hour) }}</td>
+                      <td class="numeric" [class.value--negative]="p.priceEurMwh < 0">
+                        {{ p.priceEurMwh | number: '1.2-2' }}
+                      </td>
                     </tr>
                   }
                 </tbody>
@@ -259,8 +271,12 @@ function maxRangeValidator(group: AbstractControl): ValidationErrors | null {
 
     .metrics-row {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
       gap: var(--space-4);
+    }
+
+    .hora-cell {
+      white-space: nowrap;
     }
 
     .chart-card {
@@ -381,6 +397,10 @@ export class PricesPage {
         }
       },
     });
+  }
+
+  protected onIngestDateChange(e: Event): void {
+    this.ingestDate.set((e.target as HTMLInputElement).value);
   }
 
   protected toggleView(): void {

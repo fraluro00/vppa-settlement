@@ -8,6 +8,7 @@ import {
   input,
   OnDestroy,
   signal,
+  viewChild,
   ViewEncapsulation,
 } from '@angular/core';
 import uPlot from 'uplot';
@@ -45,10 +46,14 @@ export class PriceChartComponent implements OnDestroy {
   readonly prices = input.required<HourlyPrice[]>();
 
   private readonly host = inject(ElementRef<HTMLElement>);
+  private readonly chartEl = viewChild.required<ElementRef<HTMLElement>>('chartEl');
   protected readonly hovered = signal<string | null>(null);
 
   private chart: uPlot | null = null;
   private observer: ResizeObserver | null = null;
+  // Kept in sync by the effect before setData so the setCursor closure always reads live values.
+  private currentX: number[] = [];
+  private currentY: number[] = [];
 
   constructor() {
     afterNextRender(() => {
@@ -57,23 +62,22 @@ export class PriceChartComponent implements OnDestroy {
 
     effect(() => {
       const p = this.prices();
-      if (!this.chart) return;
       const { x, y } = toChartData(p);
-      this.chart.setData([x, y]);
+      this.currentX = x;
+      this.currentY = y;
+      if (this.chart) {
+        this.chart.setData([x, y]);
+      }
     });
   }
 
   private initChart(): void {
-    const container = this.host.nativeElement.querySelector(
-      '.price-chart__container',
-    ) as HTMLElement;
+    const container = this.chartEl().nativeElement;
     if (!container) return;
 
     const stroke =
       getComputedStyle(this.host.nativeElement).getPropertyValue('--color-primary').trim() ||
       '#1B7340';
-
-    const { x, y } = toChartData(this.prices());
 
     const opts: uPlot.Options = {
       width: container.clientWidth || 600,
@@ -106,13 +110,14 @@ export class PriceChartComponent implements OnDestroy {
           hooks: {
             setCursor: (u) => {
               const idx = u.cursor.idx;
-              if (idx != null && y[idx] != null) {
+              // Uses this.currentX/currentY — always the live series, never a stale closure.
+              if (idx != null && this.currentY[idx] != null) {
                 const time = new Intl.DateTimeFormat('es-ES', {
                   timeZone: 'Europe/Madrid',
                   hour: '2-digit',
                   minute: '2-digit',
-                }).format(new Date(x[idx] * 1000));
-                this.hovered.set(`${time} — ${y[idx].toFixed(2)} €/MWh`);
+                }).format(new Date(this.currentX[idx] * 1000));
+                this.hovered.set(`${time} — ${this.currentY[idx].toFixed(2)} €/MWh`);
               } else {
                 this.hovered.set(null);
               }
@@ -122,6 +127,9 @@ export class PriceChartComponent implements OnDestroy {
       ],
     };
 
+    const { x, y } = toChartData(this.prices());
+    this.currentX = x;
+    this.currentY = y;
     this.chart = new uPlot(opts, [x, y], container);
 
     this.observer = new ResizeObserver((entries) => {

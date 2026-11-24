@@ -51,11 +51,14 @@ function getMadridOffsetMinutes(date: Date): number {
 }
 
 function isMadridDSTTransitionDay(localDate: string): boolean {
-  // localDate = "YYYY-MM-DD" in Madrid time.
+  // localDate = "YYYY-MM-DD" in Madrid local time.
+  // We probe the UTC instants YYYY-MM-DDT00:00Z and YYYY-MM-DDT23:00Z.
+  // This works because Spain (UTC+1/+2) always transitions at 01:00 UTC
+  // (= 02:00 winter → 03:00 summer in spring, or 03:00 summer → 02:00 winter in autumn).
+  // 01:00 UTC falls strictly between 00:00 Z and 23:00 Z, so a different offset
+  // at those two probes reliably identifies the transition day and no adjacent day.
   const start = new Date(`${localDate}T00:00:00Z`);
   const end = new Date(`${localDate}T23:00:00Z`);
-  // Adjust to actual UTC times for 00:00 and 23:00 local Madrid.
-  // We approximate by comparing offset at start of day UTC and end of day UTC.
   return getMadridOffsetMinutes(start) !== getMadridOffsetMinutes(end);
 }
 

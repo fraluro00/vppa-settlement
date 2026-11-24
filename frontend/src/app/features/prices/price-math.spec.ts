@@ -130,4 +130,21 @@ describe('formatMadridHour', () => {
     // 2026-10-25T00:00:00+02:00 = 2026-10-24T22:00:00Z
     expect(formatMadridHour('2026-10-24T22:00:00Z')).toBe('00:00 (+02:00)');
   });
+
+  // Días adyacentes a la transición → sin paréntesis
+  it('día anterior al fall-back (2026-10-24) no muestra offset', () => {
+    expect(formatMadridHour('2026-10-24T12:00:00+02:00')).toBe('12:00');
+  });
+
+  it('día posterior al fall-back (2026-10-26) no muestra offset', () => {
+    expect(formatMadridHour('2026-10-26T12:00:00+01:00')).toBe('12:00');
+  });
+
+  it('día anterior al spring-forward (2026-03-28) no muestra offset', () => {
+    expect(formatMadridHour('2026-03-28T12:00:00+01:00')).toBe('12:00');
+  });
+
+  it('día posterior al spring-forward (2026-03-30) no muestra offset', () => {
+    expect(formatMadridHour('2026-03-30T12:00:00+02:00')).toBe('12:00');
+  });
 });
