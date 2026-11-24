@@ -1,0 +1,6 @@
+<div class="chart-wrapper" #wrapperEl>
+  <div #chartEl data-testid="price-chart"></div>
+</div>
+@if (hovered()) {
+  <div class="price-chart__hover numeric">{{ hovered() }}</div>
+}

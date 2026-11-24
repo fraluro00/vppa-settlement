@@ -9,7 +9,6 @@ import {
   OnDestroy,
   signal,
   viewChild,
-  ViewEncapsulation,
 } from '@angular/core';
 import uPlot from 'uplot';
 import { toChartData } from './price-math';
@@ -22,49 +21,48 @@ const Y_FMT = new Intl.NumberFormat('es-ES', {
   maximumFractionDigits: 2,
 });
 
+const TIME_FMT = new Intl.DateTimeFormat('es-ES', {
+  timeZone: 'Europe/Madrid',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+});
+
+const DATE_FMT = new Intl.DateTimeFormat('es-ES', {
+  timeZone: 'Europe/Madrid',
+  day: '2-digit',
+  month: '2-digit',
+});
+
+/** Returns "HH:mm" or "dd/MM" (at midnight) in Europe/Madrid. */
+function xTick(epochSec: number): string {
+  const d = new Date(epochSec * 1000);
+  const hhmm = TIME_FMT.format(d);
+  return hhmm === '00:00' ? DATE_FMT.format(d) : hhmm;
+}
+
 @Component({
   selector: 'app-price-chart',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  encapsulation: ViewEncapsulation.None,
-  template: `
-    <div #chartEl class="price-chart__container" data-testid="price-chart"></div>
-    @if (hovered()) {
-      <div class="price-chart__hover numeric">{{ hovered() }}</div>
-    }
-  `,
-  styles: `
-    app-price-chart {
-      display: block;
-    }
-    /* Explicit height so the card expands before uPlot's JS fires. */
-    .price-chart__container {
-      width: 100%;
-      min-height: ${CHART_HEIGHT}px;
-    }
-    .price-chart__hover {
-      font-size: var(--text-sm);
-      color: var(--color-text-secondary);
-      padding: var(--space-1) var(--space-3);
-      min-height: 1.4em;
-    }
-  `,
+  templateUrl: './price-chart.component.html',
+  styleUrl: './price-chart.component.scss',
 })
 export class PriceChartComponent implements OnDestroy {
   readonly prices = input.required<HourlyPrice[]>();
 
   private readonly host = inject(ElementRef<HTMLElement>);
+  private readonly wrapperEl = viewChild.required<ElementRef<HTMLElement>>('wrapperEl');
   private readonly chartEl = viewChild.required<ElementRef<HTMLElement>>('chartEl');
   protected readonly hovered = signal<string | null>(null);
 
   private chart: uPlot | null = null;
   private observer: ResizeObserver | null = null;
-  // Kept in sync by the effect before setData so the setCursor closure always reads live values.
+  private lastWidth = 0;
+  // Updated by effect before setData — setCursor closure always reads live values.
   private currentX: number[] = [];
   private currentY: number[] = [];
 
   constructor() {
-    // afterNextRender fires after Angular commits the DOM; ResizeObserver then corrects
-    // any width=0 fallback if clientWidth isn't ready yet.
     afterNextRender(() => this.initChart());
 
     effect(() => {
@@ -80,20 +78,26 @@ export class PriceChartComponent implements OnDestroy {
 
   private initChart(): void {
     const container = this.chartEl().nativeElement;
-    if (!container) return;
+    const wrapper = this.wrapperEl().nativeElement;
+    if (!container || !wrapper) return;
 
     const stroke =
       getComputedStyle(this.host.nativeElement).getPropertyValue('--color-primary').trim() ||
       '#1B7340';
 
+    const initialWidth = Math.floor(wrapper.getBoundingClientRect().width) || 600;
+    this.lastWidth = initialWidth;
+
+    const { x, y } = toChartData(this.prices());
+    this.currentX = x;
+    this.currentY = y;
+
     const opts: uPlot.Options = {
-      width: container.clientWidth || container.getBoundingClientRect().width || 600,
+      width: initialWidth,
       height: CHART_HEIGHT,
       tzDate: (ts) => uPlot.tzDate(new Date(ts * 1000), 'Europe/Madrid'),
       legend: { show: false },
-      cursor: {
-        points: { show: false },
-      },
+      cursor: { points: { show: false } },
       series: [
         {},
         {
@@ -105,11 +109,15 @@ export class PriceChartComponent implements OnDestroy {
       ],
       axes: [
         {
+          // "HH:mm" for intra-day ticks; "dd/MM" at each day boundary (00:00 Madrid)
+          values: (_u, splits) => splits.map(xTick),
           space: 60,
         },
         {
-          values: (_u, vals) => vals.map((v) => (v != null ? `${Y_FMT.format(v)} €` : '')),
+          // Thousands-separated es-ES numbers; unit shown once as axis label
+          label: '€/MWh',
           size: 80,
+          values: (_u, splits) => splits.map((v) => (v != null ? Y_FMT.format(v) : '')),
         },
       ],
       plugins: [
@@ -117,13 +125,8 @@ export class PriceChartComponent implements OnDestroy {
           hooks: {
             setCursor: (u) => {
               const idx = u.cursor.idx;
-              // Uses this.currentX/currentY — always the live series, never a stale closure.
               if (idx != null && this.currentY[idx] != null) {
-                const time = new Intl.DateTimeFormat('es-ES', {
-                  timeZone: 'Europe/Madrid',
-                  hour: '2-digit',
-                  minute: '2-digit',
-                }).format(new Date(this.currentX[idx] * 1000));
+                const time = TIME_FMT.format(new Date(this.currentX[idx] * 1000));
                 this.hovered.set(`${time} — ${Y_FMT.format(this.currentY[idx])} €/MWh`);
               } else {
                 this.hovered.set(null);
@@ -134,16 +137,18 @@ export class PriceChartComponent implements OnDestroy {
       ],
     };
 
-    const { x, y } = toChartData(this.prices());
-    this.currentX = x;
-    this.currentY = y;
     this.chart = new uPlot(opts, [x, y], container);
 
+    // Observe wrapper (not chartEl): wrapper is overflow:hidden so its contentRect
+    // reflects the layout-constrained width, breaking any potential feedback loop.
     this.observer = new ResizeObserver((entries) => {
-      const w = entries[0].contentRect.width;
-      if (w > 0) this.chart?.setSize({ width: w, height: CHART_HEIGHT });
+      const w = Math.floor(entries[0].contentRect.width);
+      if (w > 0 && w !== this.lastWidth) {
+        this.lastWidth = w;
+        this.chart?.setSize({ width: w, height: CHART_HEIGHT });
+      }
     });
-    this.observer.observe(container);
+    this.observer.observe(wrapper);
   }
 
   ngOnDestroy(): void {

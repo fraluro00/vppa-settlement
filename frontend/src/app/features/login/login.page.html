@@ -1,0 +1,49 @@
+<div class="login-wrapper">
+  <div class="login-card">
+    <div class="login-brand">PPA Settlement</div>
+    <p class="login-subtitle">Liquidación de contratos PPA y precios de mercado</p>
+
+    <form [formGroup]="form" (ngSubmit)="onSubmit()" data-testid="login-form" novalidate>
+      <div class="field">
+        <label class="field__label" for="username">Usuario</label>
+        <input
+          id="username"
+          class="input"
+          [class.input--error]="showError()"
+          formControlName="username"
+          type="text"
+          autocomplete="username"
+          data-testid="input-username"
+        />
+      </div>
+
+      <div class="field">
+        <label class="field__label" for="password">Contraseña</label>
+        <input
+          id="password"
+          class="input"
+          [class.input--error]="showError()"
+          formControlName="password"
+          type="password"
+          autocomplete="current-password"
+          data-testid="input-password"
+        />
+      </div>
+
+      @if (showError()) {
+        <p class="login-error" role="alert" data-testid="login-error">
+          Usuario o contraseña incorrectos
+        </p>
+      }
+
+      <button
+        class="btn btn--primary login-submit"
+        type="submit"
+        [disabled]="form.invalid || loading()"
+        data-testid="btn-login"
+      >
+        {{ loading() ? 'Entrando…' : 'Iniciar sesión' }}
+      </button>
+    </form>
+  </div>
+</div>
