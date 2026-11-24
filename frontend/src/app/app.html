@@ -11,9 +11,12 @@
     </nav>
     <div class="topbar-user">
       <span data-testid="user-name">{{ auth.username() }}</span>
-      <span class="role-badge" data-testid="user-role">{{ auth.role() }}</span>
+      <span class="role-badge" [class.role-badge--admin]="auth.isAdmin()" data-testid="user-role">{{
+        auth.role()
+      }}</span>
       <button class="btn-logout" type="button" (click)="logout()" data-testid="btn-logout">
-        Cerrar sesión
+        <svg lucideLogOut class="btn-logout__icon" aria-hidden="true"></svg>
+        <span>Cerrar sesión</span>
       </button>
     </div>
   </header>

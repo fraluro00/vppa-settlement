@@ -57,13 +57,21 @@
   font-weight: 600;
   letter-spacing: 0.05em;
   text-transform: uppercase;
-  color: var(--color-on-header-dim);
-  background: rgba(255, 255, 255, 0.1);
+  color: var(--color-on-header);
+  background: rgba(255, 255, 255, 0.14);
   padding: 2px var(--space-2);
   border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+
+  &--admin {
+    border-color: var(--color-primary-on-dark);
+  }
 }
 
 .btn-logout {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
   background: none;
   border: none;
   font-size: var(--text-sm);
@@ -75,6 +83,18 @@
 
   &:hover {
     color: var(--color-on-header);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-on-header);
+    outline-offset: 2px;
+    box-shadow: none;
+  }
+
+  &__icon {
+    width: 16px;
+    height: 16px;
+    stroke-width: 1.5;
   }
 }
 

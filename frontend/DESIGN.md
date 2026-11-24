@@ -26,6 +26,7 @@ El vocabulario visual de los portales de datos del mercado eléctrico ibérico (
 | `--color-warning-tint` | `#FEF9ED` | Tinte ámbar: filas de alerta |
 | `--color-on-header` | `#FFFFFF` | Texto sobre cabecera oscura |
 | `--color-on-header-dim` | `rgba(255,255,255,0.65)` | Texto secundario sobre cabecera |
+| `--color-primary-on-dark` | `#4CAF7A` | Verde aclarado para bordes/acentos sobre `--color-header` (el `--color-primary` queda invisible ahí) |
 
 **Regla:** el verde primario (`--color-primary`) nunca se usa como fondo de área grande. Aparece como `border-top` de sección, color de texto de valores positivos, y indicador activo en nav.
 
