@@ -1,4 +1,3 @@
-import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import {
   AbstractControl,
@@ -12,8 +11,14 @@ import { AuthService } from '../../core/auth/auth.service';
 import { ToastService } from '../../core/toast/toast.service';
 import { problemDetail } from '../../core/auth/problem-detail';
 import { PricesService } from './prices.service';
+import { EurMwhPipe } from '../../core/pipes/eur-mwh.pipe';
 import { PriceChartComponent } from './price-chart.component';
-import { computeSummary, formatMadridHour } from './price-math';
+import {
+  computeSummary,
+  formatMadridDate,
+  formatMadridHour,
+  formatMadridHourDate,
+} from './price-math';
 import { HourlyPrice } from './prices.types';
 
 function toDateString(d: Date): string {
@@ -40,7 +45,7 @@ function maxRangeValidator(group: AbstractControl): ValidationErrors | null {
 @Component({
   selector: 'app-prices-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, PriceChartComponent, DecimalPipe],
+  imports: [ReactiveFormsModule, PriceChartComponent, EurMwhPipe],
   template: `
     <div class="prices-page">
       <!-- Barra de filtros -->
@@ -128,15 +133,15 @@ function maxRangeValidator(group: AbstractControl): ValidationErrors | null {
               [class.value--negative]="summary()!.avg < 0"
               data-testid="price-avg"
             >
-              {{ summary()!.avg | number: '1.2-2' }} €/MWh
+              {{ summary()!.avg | eurMwh }}
             </div>
           </div>
           <div class="metric-card">
             <div class="metric-label">Precio máximo</div>
             <div class="metric-value numeric" data-testid="price-max">
-              {{ summary()!.max.value | number: '1.2-2' }} €/MWh
+              {{ summary()!.max.value | eurMwh }}
             </div>
-            <div class="metric-sub">{{ formatHour(summary()!.max.hour) }}</div>
+            <div class="metric-sub">{{ formatHourDate(summary()!.max.hour) }}</div>
           </div>
           <div class="metric-card">
             <div class="metric-label">Precio mínimo</div>
@@ -145,9 +150,9 @@ function maxRangeValidator(group: AbstractControl): ValidationErrors | null {
               [class.value--negative]="summary()!.min.value < 0"
               data-testid="price-min"
             >
-              {{ summary()!.min.value | number: '1.2-2' }} €/MWh
+              {{ summary()!.min.value | eurMwh }}
             </div>
-            <div class="metric-sub">{{ formatHour(summary()!.min.hour) }}</div>
+            <div class="metric-sub">{{ formatHourDate(summary()!.min.hour) }}</div>
           </div>
         </div>
       }
@@ -185,16 +190,18 @@ function maxRangeValidator(group: AbstractControl): ValidationErrors | null {
               <table class="data-table" data-testid="price-table">
                 <thead>
                   <tr>
+                    <th>Fecha</th>
                     <th>Hora (Madrid)</th>
-                    <th class="numeric">€/MWh</th>
+                    <th class="numeric col-right">€/MWh</th>
                   </tr>
                 </thead>
                 <tbody>
                   @for (p of prices(); track p.hour) {
                     <tr>
+                      <td class="hora-cell">{{ formatDate(p.hour) }}</td>
                       <td class="hora-cell">{{ formatHour(p.hour) }}</td>
-                      <td class="numeric" [class.value--negative]="p.priceEurMwh < 0">
-                        {{ p.priceEurMwh | number: '1.2-2' }}
+                      <td class="numeric col-right" [class.value--negative]="p.priceEurMwh < 0">
+                        {{ p.priceEurMwh | eurMwh: false }}
                       </td>
                     </tr>
                   }
@@ -281,6 +288,12 @@ function maxRangeValidator(group: AbstractControl): ValidationErrors | null {
 
     .chart-card {
       min-height: 200px;
+      /* uPlot absolutely-positioned axes can slightly exceed the card; allow it. */
+      overflow: visible;
+    }
+
+    .col-right {
+      text-align: right;
     }
 
     .chart-toolbar {
@@ -409,6 +422,14 @@ export class PricesPage {
 
   protected formatHour(iso: string): string {
     return formatMadridHour(iso);
+  }
+
+  protected formatDate(iso: string): string {
+    return formatMadridDate(iso);
+  }
+
+  protected formatHourDate(iso: string): string {
+    return formatMadridHourDate(iso);
   }
 
   private load(from: string, to: string): void {

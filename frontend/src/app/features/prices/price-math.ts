@@ -70,6 +70,19 @@ function formatOffset(offsetMinutes: number): string {
   return `${sign}${hh}:${mm}`;
 }
 
+export function formatMadridDate(iso: string): string {
+  return new Intl.DateTimeFormat('es-ES', {
+    timeZone: 'Europe/Madrid',
+    day: '2-digit',
+    month: '2-digit',
+  }).format(new Date(iso));
+}
+
+/** "HH:MM · dd/MM" — includes offset suffix on DST-transition days. */
+export function formatMadridHourDate(iso: string): string {
+  return `${formatMadridHour(iso)} · ${formatMadridDate(iso)}`;
+}
+
 export function formatMadridHour(iso: string): string {
   const date = new Date(iso);
 

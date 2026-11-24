@@ -202,8 +202,9 @@ describe('PricesPage', () => {
       await fixture.whenStable();
       fixture.detectChanges();
 
+      // 2nd column is Hora (1st is now Fecha)
       const cells = Array.from(
-        el.querySelectorAll('[data-testid="price-table"] tbody tr td:first-child'),
+        el.querySelectorAll('[data-testid="price-table"] tbody tr td:nth-child(2)'),
       ).map((td) => td.textContent?.trim());
       expect(cells).toContain('02:00 (+02:00)');
       expect(cells).toContain('02:00 (+01:00)');

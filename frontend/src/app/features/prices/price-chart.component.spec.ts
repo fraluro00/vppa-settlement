@@ -1,6 +1,15 @@
 // vi.mock hoisted before imports to intercept uPlot's matchMedia call.
 import { vi } from 'vitest';
 
+// jsdom does not implement ResizeObserver.
+vi.stubGlobal(
+  'ResizeObserver',
+  class {
+    observe() {}
+    disconnect() {}
+  },
+);
+
 type SeriesData = [number[], number[]];
 
 let lastSetDataArgs: SeriesData | null = null;

@@ -17,6 +17,11 @@ import { HourlyPrice } from './prices.types';
 
 const CHART_HEIGHT = 320;
 
+const Y_FMT = new Intl.NumberFormat('es-ES', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
 @Component({
   selector: 'app-price-chart',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -31,8 +36,10 @@ const CHART_HEIGHT = 320;
     app-price-chart {
       display: block;
     }
+    /* Explicit height so the card expands before uPlot's JS fires. */
     .price-chart__container {
       width: 100%;
+      min-height: ${CHART_HEIGHT}px;
     }
     .price-chart__hover {
       font-size: var(--text-sm);
@@ -56,9 +63,9 @@ export class PriceChartComponent implements OnDestroy {
   private currentY: number[] = [];
 
   constructor() {
-    afterNextRender(() => {
-      this.initChart();
-    });
+    // afterNextRender fires after Angular commits the DOM; ResizeObserver then corrects
+    // any width=0 fallback if clientWidth isn't ready yet.
+    afterNextRender(() => this.initChart());
 
     effect(() => {
       const p = this.prices();
@@ -80,7 +87,7 @@ export class PriceChartComponent implements OnDestroy {
       '#1B7340';
 
     const opts: uPlot.Options = {
-      width: container.clientWidth || 600,
+      width: container.clientWidth || container.getBoundingClientRect().width || 600,
       height: CHART_HEIGHT,
       tzDate: (ts) => uPlot.tzDate(new Date(ts * 1000), 'Europe/Madrid'),
       legend: { show: false },
@@ -101,8 +108,8 @@ export class PriceChartComponent implements OnDestroy {
           space: 60,
         },
         {
-          values: (_u, vals) => vals.map((v) => (v != null ? `${v.toFixed(2)} €` : '')),
-          size: 72,
+          values: (_u, vals) => vals.map((v) => (v != null ? `${Y_FMT.format(v)} €` : '')),
+          size: 80,
         },
       ],
       plugins: [
@@ -117,7 +124,7 @@ export class PriceChartComponent implements OnDestroy {
                   hour: '2-digit',
                   minute: '2-digit',
                 }).format(new Date(this.currentX[idx] * 1000));
-                this.hovered.set(`${time} — ${this.currentY[idx].toFixed(2)} €/MWh`);
+                this.hovered.set(`${time} — ${Y_FMT.format(this.currentY[idx])} €/MWh`);
               } else {
                 this.hovered.set(null);
               }
