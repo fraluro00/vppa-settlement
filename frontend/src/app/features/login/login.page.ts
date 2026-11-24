@@ -21,6 +21,7 @@ function isSafeReturnUrl(url: string | null): url is string {
     <div class="login-wrapper">
       <div class="login-card">
         <div class="login-brand">PPA Settlement</div>
+        <p class="login-subtitle">Liquidación de contratos PPA y precios de mercado</p>
 
         <form [formGroup]="form" (ngSubmit)="onSubmit()" data-testid="login-form" novalidate>
           <div class="field">
@@ -32,7 +33,6 @@ function isSafeReturnUrl(url: string | null): url is string {
               formControlName="username"
               type="text"
               autocomplete="username"
-              placeholder="nombre de usuario"
               data-testid="input-username"
             />
           </div>
@@ -46,7 +46,6 @@ function isSafeReturnUrl(url: string | null): url is string {
               formControlName="password"
               type="password"
               autocomplete="current-password"
-              placeholder="contraseña"
               data-testid="input-password"
             />
           </div>
@@ -81,7 +80,7 @@ function isSafeReturnUrl(url: string | null): url is string {
     .login-card {
       background: var(--color-surface);
       border: 1px solid var(--color-rule);
-      border-radius: var(--radius-lg);
+      border-radius: var(--radius-md);
       padding: var(--space-8);
       width: 100%;
       max-width: 360px;
@@ -91,6 +90,12 @@ function isSafeReturnUrl(url: string | null): url is string {
       font-size: var(--text-lg);
       font-weight: 600;
       color: var(--color-header);
+      margin-bottom: var(--space-1);
+    }
+
+    .login-subtitle {
+      font-size: var(--text-sm);
+      color: var(--color-text-secondary);
       margin-bottom: var(--space-6);
     }
 
