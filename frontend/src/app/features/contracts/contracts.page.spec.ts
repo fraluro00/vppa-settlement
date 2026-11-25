@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { of, throwError } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { AuthService } from '../../core/auth/auth.service';
+import { ToastService } from '../../core/toast/toast.service';
 import { ContractsService } from './contracts.service';
 import {
   ContractsPage,
@@ -314,6 +315,53 @@ describe('ContractsPage', () => {
       expect(
         (fixture.nativeElement as HTMLElement).querySelector('[data-testid="form-error"]'),
       ).toBeNull();
+    });
+
+    it('un 409 muestra toast.error con el detail del ProblemDetail', async () => {
+      const svc = makeSvc(ONE_PAGE);
+      vi.mocked(svc.update).mockReturnValue(
+        throwError(
+          () =>
+            new HttpErrorResponse({
+              status: 409,
+              error: { detail: 'La contraparte ya existe' },
+            }),
+        ),
+      );
+
+      TestBed.resetTestingModule();
+      await TestBed.configureTestingModule({
+        imports: [ContractsPage],
+        providers: [
+          provideHttpClient(),
+          provideHttpClientTesting(),
+          { provide: AuthService, useValue: makeAuth(true) },
+          { provide: ContractsService, useValue: svc },
+        ],
+      }).compileComponents();
+      const fixture = TestBed.createComponent(ContractsPage);
+      const toast = TestBed.inject(ToastService);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      (fixture.nativeElement as HTMLElement)
+        .querySelector<HTMLButtonElement>('[data-testid="btn-editar"]')!
+        .click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      (fixture.nativeElement as HTMLElement)
+        .querySelector<HTMLButtonElement>('[data-testid="btn-guardar"]')!
+        .click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const entries = toast.toasts();
+      expect(entries).toHaveLength(1);
+      expect(entries[0].type).toBe('error');
+      expect(entries[0].message).toBe('La contraparte ya existe');
     });
 
     it('un 400 solo con detail muestra form-error', async () => {

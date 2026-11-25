@@ -135,4 +135,15 @@ class ContractControllerTest {
                             """))
                 .andExpect(status().isBadRequest());
     }
+
+    @Test
+    void erroresDeValidacionIncluyenArrayDeErroresPorCampo() throws Exception {
+        mvc.perform(post("/api/v1/contracts").with(jwt().authorities(ADMIN))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"counterparty\":\"Acme\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors").isArray())
+                .andExpect(jsonPath("$.errors[0].field").exists())
+                .andExpect(jsonPath("$.errors[0].message").exists());
+    }
 }

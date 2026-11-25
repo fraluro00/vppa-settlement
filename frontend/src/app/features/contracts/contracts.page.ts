@@ -181,9 +181,15 @@ export class ContractsPage {
       },
       error: (err: unknown) => {
         this.saving.set(false);
-        if (err instanceof HttpErrorResponse && err.status === 400) {
+        if (!(err instanceof HttpErrorResponse)) return;
+        if (err.status === 400) {
           const msg = applyServerErrors(this.form, err);
           this.formError.set(msg);
+          return;
+        }
+        // 401/403/5xx/red: los gestiona el interceptor. 404/409: aquí.
+        if (err.status === 404 || err.status === 409) {
+          this.toast.error(problemDetail(err) ?? 'No se pudo guardar el contrato.');
         }
       },
     });
