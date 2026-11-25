@@ -1,0 +1,328 @@
+<div class="contracts-page">
+  <!-- Cabecera de página -->
+  <div class="page-header">
+    <h1 class="page-title">Contratos PPA</h1>
+    @if (auth.isAdmin()) {
+      <button
+        class="btn btn--primary"
+        type="button"
+        (click)="openCreate()"
+        data-testid="btn-nuevo-contrato"
+      >
+        Nuevo contrato
+      </button>
+    }
+  </div>
+
+  <!-- Formulario de alta / edición -->
+  @if (formMode() !== 'hidden') {
+    <div class="card form-card">
+      <div class="form-header">
+        <span class="form-title">{{
+          formMode() === 'create' ? 'Alta de contrato' : 'Editar contrato'
+        }}</span>
+        <button
+          class="btn btn--ghost btn--sm"
+          type="button"
+          (click)="cancelForm()"
+          data-testid="btn-cancelar"
+        >
+          Cancelar
+        </button>
+      </div>
+
+      <form [formGroup]="form" (ngSubmit)="onSave()" novalidate class="contract-form">
+        <div class="form-grid">
+          <!-- Contraparte -->
+          <div class="field field--wide">
+            <label class="field__label" for="counterparty">Contraparte</label>
+            <input
+              id="counterparty"
+              type="text"
+              class="input"
+              formControlName="counterparty"
+              maxlength="120"
+              [class.input--error]="
+                form.get('counterparty')!.invalid && form.get('counterparty')!.touched
+              "
+              data-testid="input-counterparty"
+            />
+            @if (
+              form.get('counterparty')!.errors?.['required'] && form.get('counterparty')!.touched
+            ) {
+              <p class="field-error">La contraparte es obligatoria.</p>
+            }
+            @if (form.get('counterparty')!.errors?.['serverError']) {
+              <p class="field-error">{{ form.get('counterparty')!.errors?.['serverError'] }}</p>
+            }
+          </div>
+
+          <!-- Tipo -->
+          <div class="field">
+            <label class="field__label" for="type">Tipo</label>
+            <select id="type" class="input select" formControlName="type" data-testid="select-type">
+              <option value="VIRTUAL">Virtual</option>
+              <option value="PAY_AS_PRODUCED">Producción</option>
+            </select>
+          </div>
+
+          <!-- Tecnología -->
+          <div class="field">
+            <label class="field__label" for="technology">Tecnología</label>
+            <select
+              id="technology"
+              class="input select"
+              formControlName="technology"
+              data-testid="select-technology"
+            >
+              <option value="SOLAR">Solar</option>
+              <option value="WIND">Eólica</option>
+            </select>
+          </div>
+
+          <!-- Precio fijo -->
+          <div class="field">
+            <label class="field__label" for="fixedPriceEurMwh">Precio fijo (€/MWh)</label>
+            <input
+              id="fixedPriceEurMwh"
+              type="number"
+              class="input numeric"
+              formControlName="fixedPriceEurMwh"
+              step="any"
+              min="0.01"
+              [class.input--error]="
+                form.get('fixedPriceEurMwh')!.invalid && form.get('fixedPriceEurMwh')!.touched
+              "
+              data-testid="input-fixedPriceEurMwh"
+            />
+            @if (
+              form.get('fixedPriceEurMwh')!.errors?.['required'] &&
+              form.get('fixedPriceEurMwh')!.touched
+            ) {
+              <p class="field-error">El precio es obligatorio.</p>
+            }
+            @if (
+              form.get('fixedPriceEurMwh')!.errors?.['positiveDecimals'] &&
+              form.get('fixedPriceEurMwh')!.touched
+            ) {
+              <p class="field-error">
+                Debe ser positivo con como máximo 2 decimales y 8 dígitos enteros.
+              </p>
+            }
+            @if (form.get('fixedPriceEurMwh')!.errors?.['serverError']) {
+              <p class="field-error">{{ form.get('fixedPriceEurMwh')!.errors?.['serverError'] }}</p>
+            }
+          </div>
+
+          <!-- Capacidad -->
+          <div class="field">
+            <label class="field__label" for="capacityMw">Capacidad (MW)</label>
+            <input
+              id="capacityMw"
+              type="number"
+              class="input numeric"
+              formControlName="capacityMw"
+              step="any"
+              min="0.01"
+              [class.input--error]="
+                form.get('capacityMw')!.invalid && form.get('capacityMw')!.touched
+              "
+              data-testid="input-capacityMw"
+            />
+            @if (form.get('capacityMw')!.errors?.['required'] && form.get('capacityMw')!.touched) {
+              <p class="field-error">La capacidad es obligatoria.</p>
+            }
+            @if (
+              form.get('capacityMw')!.errors?.['positiveDecimals'] &&
+              form.get('capacityMw')!.touched
+            ) {
+              <p class="field-error">
+                Debe ser positiva con como máximo 2 decimales y 8 dígitos enteros.
+              </p>
+            }
+            @if (form.get('capacityMw')!.errors?.['serverError']) {
+              <p class="field-error">{{ form.get('capacityMw')!.errors?.['serverError'] }}</p>
+            }
+          </div>
+
+          <!-- Fecha inicio -->
+          <div class="field">
+            <label class="field__label" for="startDate">Fecha inicio</label>
+            <input
+              id="startDate"
+              type="date"
+              class="input"
+              formControlName="startDate"
+              [class.input--error]="
+                form.get('startDate')!.invalid && form.get('startDate')!.touched
+              "
+              data-testid="input-startDate"
+            />
+            @if (form.get('startDate')!.errors?.['required'] && form.get('startDate')!.touched) {
+              <p class="field-error">La fecha de inicio es obligatoria.</p>
+            }
+          </div>
+
+          <!-- Fecha fin -->
+          <div class="field">
+            <label class="field__label" for="endDate"
+              >Fecha fin <span class="optional">(opcional)</span></label
+            >
+            <input
+              id="endDate"
+              type="date"
+              class="input"
+              formControlName="endDate"
+              [class.input--error]="
+                form.errors?.['endDateBeforeStart'] && form.get('endDate')!.touched
+              "
+              data-testid="input-endDate"
+            />
+            @if (form.errors?.['endDateBeforeStart'] && form.get('endDate')!.touched) {
+              <p class="field-error">La fecha de fin no puede ser anterior a la de inicio.</p>
+            }
+          </div>
+        </div>
+
+        <!-- Error global del servidor -->
+        @if (formError()) {
+          <p class="field-error form-error-global" data-testid="form-error">{{ formError() }}</p>
+        }
+
+        <div class="form-actions">
+          <button
+            class="btn btn--primary"
+            type="submit"
+            [disabled]="form.invalid || saving()"
+            data-testid="btn-guardar"
+          >
+            {{ saving() ? 'Guardando…' : 'Guardar' }}
+          </button>
+        </div>
+      </form>
+    </div>
+  }
+
+  <!-- Área de datos -->
+  @if (state() === 'loading') {
+    <div class="card skeleton table-skeleton"></div>
+  } @else if (state() === 'empty') {
+    <div class="card empty-state" data-testid="state-empty">
+      <p>Sin contratos. Crea el primero.</p>
+    </div>
+  } @else if (state() === 'error') {
+    <div class="card error-state" data-testid="state-error">
+      <p class="error-msg">{{ formError() ?? 'Error al cargar los contratos.' }}</p>
+      <button class="btn btn--ghost" type="button" (click)="goToPage(0)">Reintentar</button>
+    </div>
+  } @else if (contracts().length > 0) {
+    <div class="card">
+      <div class="table-wrapper">
+        <table class="data-table" data-testid="contract-table">
+          <thead>
+            <tr>
+              <th>Contraparte</th>
+              <th>Tipo</th>
+              <th>Tecnología</th>
+              <th class="col-right">Precio fijo</th>
+              <th class="col-right">Capacidad</th>
+              <th>Vigencia</th>
+              @if (auth.isAdmin()) {
+                <th></th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            @for (c of contracts(); track c.id) {
+              <tr>
+                <td class="counterparty-cell" [title]="c.counterparty">{{ c.counterparty }}</td>
+                <td>
+                  <span class="badge badge--neutral">
+                    {{ c.type === 'VIRTUAL' ? 'Virtual' : 'Producción' }}
+                  </span>
+                </td>
+                <td>
+                  <span class="badge badge--neutral tech-badge">
+                    @if (c.technology === 'SOLAR') {
+                      <svg lucideSun class="tech-icon" aria-hidden="true"></svg>
+                      Solar
+                    } @else {
+                      <svg lucideWind class="tech-icon" aria-hidden="true"></svg>
+                      Eólica
+                    }
+                  </span>
+                </td>
+                <td class="numeric col-right">{{ c.fixedPriceEurMwh | eurMwh }}</td>
+                <td class="numeric col-right">{{ c.capacityMw | mw }}</td>
+                <td class="vigencia-cell">
+                  @let v = formatVigencia(c.startDate, c.endDate);
+                  <span>{{ v.primary }}</span>
+                  @if (v.secondary) {
+                    <span class="vigencia-muted"> – {{ v.secondary }}</span>
+                  }
+                </td>
+                @if (auth.isAdmin()) {
+                  <td class="actions-cell">
+                    <button
+                      class="btn btn--ghost btn--sm"
+                      type="button"
+                      (click)="openEdit(c)"
+                      data-testid="btn-editar"
+                    >
+                      Editar
+                    </button>
+                  </td>
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Paginador -->
+      <div class="paginator">
+        <span class="paginator-info">
+          Mostrando
+          {{ pagination().page * pagination().size + 1 }}–{{
+            pagination().page * pagination().size + contracts().length
+          }}
+          de {{ pagination().totalElements }}
+          {{ pagination().totalElements === 1 ? 'contrato' : 'contratos' }}
+        </span>
+        <div class="paginator-controls">
+          <select
+            class="input select paginator-size"
+            [value]="pagination().size"
+            (change)="changePageSize($event)"
+            aria-label="Contratos por página"
+          >
+            <option value="10">10 / pág</option>
+            <option value="20">20 / pág</option>
+            <option value="50">50 / pág</option>
+          </select>
+          <button
+            class="btn btn--ghost btn--sm"
+            type="button"
+            [disabled]="pagination().page === 0"
+            (click)="goToPage(pagination().page - 1)"
+            data-testid="pagination-prev"
+          >
+            Anterior
+          </button>
+          <span class="paginator-page"
+            >{{ pagination().page + 1 }} / {{ pagination().totalPages }}</span
+          >
+          <button
+            class="btn btn--ghost btn--sm"
+            type="button"
+            [disabled]="pagination().page >= pagination().totalPages - 1"
+            (click)="goToPage(pagination().page + 1)"
+            data-testid="pagination-next"
+          >
+            Siguiente
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+</div>
