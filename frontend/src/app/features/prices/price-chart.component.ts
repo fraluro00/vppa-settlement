@@ -60,7 +60,7 @@ export class PriceChartComponent implements OnDestroy {
   private lastWidth = 0;
   // Updated by effect before setData — setCursor closure always reads live values.
   private currentX: number[] = [];
-  private currentY: number[] = [];
+  private currentY: (number | null)[] = [];
 
   constructor() {
     afterNextRender(() => this.initChart());
@@ -105,6 +105,7 @@ export class PriceChartComponent implements OnDestroy {
           stroke,
           width: 1.5,
           points: { show: false },
+          spanGaps: false,
         },
       ],
       axes: [

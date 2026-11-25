@@ -131,8 +131,12 @@ export class PricesPage {
     this.state.set('loading');
     this.svc.getPrices(from, to).subscribe({
       next: (data) => {
-        this.prices.set(data);
-        this.state.set(data.length > 0 ? 'idle' : 'empty');
+        // Sort defensively; backend guarantees order but the table must also be ordered.
+        const sorted = [...data].sort(
+          (a, b) => new Date(a.hour).getTime() - new Date(b.hour).getTime(),
+        );
+        this.prices.set(sorted);
+        this.state.set(sorted.length > 0 ? 'idle' : 'empty');
       },
       error: (err: unknown) => {
         const msg =

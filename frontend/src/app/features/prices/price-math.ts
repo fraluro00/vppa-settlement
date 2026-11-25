@@ -28,9 +28,31 @@ export function computeSummary(prices: HourlyPrice[]): PriceSummary | null {
   };
 }
 
+const ONE_HOUR_S = 3600;
+
 export function toChartData(prices: HourlyPrice[]): ChartData {
-  const x = prices.map((p) => new Date(p.hour).getTime() / 1000);
-  const y = prices.map((p) => p.priceEurMwh);
+  // Sort by epoch so uPlot always receives strictly ascending x values.
+  const sorted = [...prices].sort(
+    (a, b) => new Date(a.hour).getTime() - new Date(b.hour).getTime(),
+  );
+
+  const x: number[] = [];
+  const y: (number | null)[] = [];
+
+  for (let i = 0; i < sorted.length; i++) {
+    const epochSec = new Date(sorted[i].hour).getTime() / 1000;
+
+    // Insert a null break if the gap to the previous point exceeds 1 h,
+    // so uPlot cuts the line instead of drawing a long diagonal.
+    if (i > 0 && epochSec - x[x.length - 1] > ONE_HOUR_S + 60) {
+      x.push(epochSec - 1); // synthetic point just before the gap
+      y.push(null);
+    }
+
+    x.push(epochSec);
+    y.push(sorted[i].priceEurMwh);
+  }
+
   return { x, y };
 }
 

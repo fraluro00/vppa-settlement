@@ -16,6 +16,6 @@ export interface PriceSummary {
 }
 
 export interface ChartData {
-  x: number[]; // epoch seconds UTC
-  y: number[];
+  x: number[]; // epoch seconds UTC, strictly ascending
+  y: (number | null)[]; // null = gap (uPlot cuts the line with spanGaps:false)
 }

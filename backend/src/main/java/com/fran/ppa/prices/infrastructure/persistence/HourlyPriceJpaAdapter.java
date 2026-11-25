@@ -30,7 +30,7 @@ public class HourlyPriceJpaAdapter implements HourlyPriceRepository {
 
     @Override
     public List<HourlyPrice> findInRange(OffsetDateTime fromInclusive, OffsetDateTime toExclusive) {
-        return jpa.findByHourGreaterThanEqualAndHourLessThan(fromInclusive, toExclusive)
+        return jpa.findByHourGreaterThanEqualAndHourLessThanOrderByHourAsc(fromInclusive, toExclusive)
                 .stream()
                 .map(e -> new HourlyPrice(e.getHour(), e.getPriceEurMwh()))
                 .toList();
