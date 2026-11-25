@@ -206,6 +206,11 @@ body {
   tr.row--error td {
     background: var(--color-danger-tint);
   }
+
+  th.col-right,
+  td.col-right {
+    text-align: right;
+  }
 }
 
 /* ── Tarjeta base ────────────────────────────────────────── */

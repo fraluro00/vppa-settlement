@@ -90,4 +90,20 @@ class HourlyPricePersistenceTest {
         assertThat(result).anySatisfy(p -> assertThat(p.hour()).isAtSameInstantAs(h00));
         assertThat(result).anySatisfy(p -> assertThat(p.hour()).isAtSameInstantAs(h12));
     }
+
+    @Test
+    void devuelvePreciosOrdenadosPorHoraAscendente() {
+        var base = OffsetDateTime.parse("2026-11-15T00:00:00+01:00");
+        // Insertar en orden inverso (23 → 0)
+        for (int h = 23; h >= 0; h--) {
+            adapter.save(new HourlyPrice(base.plusHours(h), new BigDecimal(String.valueOf(h))));
+        }
+
+        var result = adapter.findInRange(base, base.plusHours(24));
+
+        assertThat(result).hasSize(24);
+        for (int i = 0; i < result.size() - 1; i++) {
+            assertThat(result.get(i).hour()).isBefore(result.get(i + 1).hour());
+        }
+    }
 }

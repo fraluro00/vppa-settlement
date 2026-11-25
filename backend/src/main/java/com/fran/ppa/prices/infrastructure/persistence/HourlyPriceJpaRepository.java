@@ -10,7 +10,7 @@ import org.springframework.data.repository.query.Param;
 
 interface HourlyPriceJpaRepository extends JpaRepository<HourlyPriceEntity, OffsetDateTime> {
 
-    List<HourlyPriceEntity> findByHourGreaterThanEqualAndHourLessThan(
+    List<HourlyPriceEntity> findByHourGreaterThanEqualAndHourLessThanOrderByHourAsc(
             OffsetDateTime from, OffsetDateTime to);
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)

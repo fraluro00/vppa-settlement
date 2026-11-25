@@ -1,0 +1,40 @@
+<div class="toast-region toast-region--polite" aria-live="polite" aria-atomic="false">
+  @for (t of toast.toasts(); track t.id) {
+    @if (t.type !== 'error') {
+      <div
+        class="toast toast--{{ t.type }}"
+        role="status"
+        data-testid="toast-item"
+        [attr.data-toast-type]="t.type"
+      >
+        <span class="toast__message">{{ t.message }}</span>
+        <button
+          class="toast__close"
+          (click)="toast.dismiss(t.id)"
+          data-testid="toast-close"
+          aria-label="Cerrar aviso"
+        >
+          ✕
+        </button>
+      </div>
+    }
+  }
+</div>
+
+<div class="toast-region toast-region--assertive" aria-live="assertive" aria-atomic="true">
+  @for (t of toast.toasts(); track t.id) {
+    @if (t.type === 'error') {
+      <div class="toast toast--error" role="alert" data-testid="toast-item" data-toast-type="error">
+        <span class="toast__message">{{ t.message }}</span>
+        <button
+          class="toast__close"
+          (click)="toast.dismiss(t.id)"
+          data-testid="toast-close"
+          aria-label="Cerrar aviso"
+        >
+          ✕
+        </button>
+      </div>
+    }
+  }
+</div>
