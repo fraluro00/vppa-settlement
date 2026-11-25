@@ -1,10 +1,7 @@
 .contracts-page {
-  padding: var(--space-6);
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  max-width: 1200px;
-  margin: 0 auto;
 }
 
 .page-header {
@@ -79,6 +76,10 @@
 
 .form-error-global {
   margin-top: var(--space-1);
+}
+
+.input--empty {
+  color: var(--color-text-secondary);
 }
 
 .form-actions {

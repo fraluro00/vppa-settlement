@@ -1,4 +1,4 @@
-<div class="contracts-page">
+<div class="contracts-page page">
   <!-- Cabecera de página -->
   <div class="page-header">
     <h1 class="page-title">Contratos PPA</h1>
@@ -7,6 +7,7 @@
         class="btn btn--primary"
         type="button"
         (click)="openCreate()"
+        [disabled]="formMode() !== 'hidden'"
         data-testid="btn-nuevo-contrato"
       >
         Nuevo contrato
@@ -21,14 +22,6 @@
         <span class="form-title">{{
           formMode() === 'create' ? 'Alta de contrato' : 'Editar contrato'
         }}</span>
-        <button
-          class="btn btn--ghost btn--sm"
-          type="button"
-          (click)="cancelForm()"
-          data-testid="btn-cancelar"
-        >
-          Cancelar
-        </button>
       </div>
 
       <form [formGroup]="form" (ngSubmit)="onSave()" novalidate class="contract-form">
@@ -86,6 +79,7 @@
             <input
               id="fixedPriceEurMwh"
               type="number"
+              inputmode="decimal"
               class="input numeric"
               formControlName="fixedPriceEurMwh"
               step="any"
@@ -120,6 +114,7 @@
             <input
               id="capacityMw"
               type="number"
+              inputmode="decimal"
               class="input numeric"
               formControlName="capacityMw"
               step="any"
@@ -172,6 +167,7 @@
               id="endDate"
               type="date"
               class="input"
+              [class.input--empty]="!form.get('endDate')!.value"
               formControlName="endDate"
               [class.input--error]="
                 form.errors?.['endDateBeforeStart'] && form.get('endDate')!.touched
@@ -197,6 +193,14 @@
             data-testid="btn-guardar"
           >
             {{ saving() ? 'Guardando…' : 'Guardar' }}
+          </button>
+          <button
+            class="btn btn--ghost"
+            type="button"
+            (click)="cancelForm()"
+            data-testid="btn-cancelar"
+          >
+            Cancelar
           </button>
         </div>
       </form>

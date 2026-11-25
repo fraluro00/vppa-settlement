@@ -191,6 +191,22 @@ describe('ContractsPage', () => {
     });
   });
 
+  describe('btn-nuevo-contrato', () => {
+    it('se desactiva mientras el formulario está abierto', async () => {
+      const { fixture, el } = await setup({ isAdmin: true, page: ONE_PAGE });
+
+      const btn = el.querySelector<HTMLButtonElement>('[data-testid="btn-nuevo-contrato"]')!;
+      expect(btn.disabled).toBe(false);
+
+      btn.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(btn.disabled).toBe(true);
+    });
+  });
+
   describe('formulario — openEdit', () => {
     it('openEdit precarga el formulario con los valores del contrato', async () => {
       const { fixture, el } = await setup({ isAdmin: true, page: ONE_PAGE });
