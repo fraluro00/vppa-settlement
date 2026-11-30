@@ -11,6 +11,9 @@ import { RunResult, Settlement } from './settlements.types';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
+/** Tamaño de página al cargar el selector de contratos; el backend lo limita a PageQuery.MAX_SIZE (100). */
+const CONTRACT_SELECTOR_SIZE = 100;
+
 const MONTH_FMT = new Intl.DateTimeFormat('es-ES', { month: 'long' });
 
 /** Month names in es-ES, index 0 = enero. */
@@ -18,22 +21,27 @@ export const MONTH_NAMES: readonly string[] = Array.from({ length: 12 }, (_, i) 
   MONTH_FMT.format(new Date(2000, i, 1)),
 );
 
-export function completeness(s: Pick<Settlement, 'hoursSettled' | 'expectedHours'>): {
-  complete: boolean;
-  label: string;
-} {
-  const complete = s.hoursSettled >= s.expectedHours;
+/** `complete` manda; las horas solo alimentan el texto de detalle («600 de 744 horas»). */
+export function completeness(
+  s: Pick<Settlement, 'complete' | 'hoursSettled' | 'expectedHours'>,
+): { complete: boolean; label: string; detail: string } {
   return {
-    complete,
-    label: complete ? 'Completa' : 'Parcial',
+    complete: s.complete,
+    label: s.complete ? 'Completa' : 'Parcial',
+    detail: `${s.hoursSettled} de ${s.expectedHours} horas`,
   };
 }
 
-/** "2026-10" → "octubre 2026". */
+/** "2026-10" → "Octubre 2026". */
 export function formatPeriod(period: string): string {
   const [y, m] = period.split('-');
   const name = MONTH_NAMES[Number(m) - 1];
-  return name ? `${name} ${y}` : period;
+  return name ? `${name.charAt(0).toLocaleUpperCase('es-ES')}${name.slice(1)} ${y}` : period;
+}
+
+/** Month is 1-based. True when (year, month) is after the current calendar month. */
+export function isFutureMonth(year: number, month: number, today: Date): boolean {
+  return year > today.getFullYear() || (year === today.getFullYear() && month > today.getMonth() + 1);
 }
 
 /** Month is 1-based. */
@@ -78,6 +86,8 @@ export class SettlementsPage {
   protected readonly months = MONTH_NAMES;
   protected readonly years = yearOptions(this.today);
   protected readonly formatPeriod = formatPeriod;
+  protected readonly isFutureMonth = (month: number) =>
+    isFutureMonth(this.runYear(), month, this.today);
   protected readonly completeness = completeness;
 
   protected readonly contracts = signal<Contract[]>([]);
@@ -121,6 +131,15 @@ export class SettlementsPage {
 
   protected setRunYear(event: Event): void {
     this.runYear.set(Number((event.target as HTMLSelectElement).value));
+    // Al pasar al año en curso, un mes que aún no ha llegado se sustituye por el actual.
+    if (isFutureMonth(this.runYear(), this.runMonth(), this.today)) {
+      this.runMonth.set(this.today.getMonth() + 1);
+    }
+  }
+
+  protected retry(): void {
+    if (this.selectedContractId()) this.load(this.pagination().page);
+    else this.loadContracts();
   }
 
   protected dismissRun(): void {
@@ -165,8 +184,7 @@ export class SettlementsPage {
 
   private loadContracts(): void {
     this.state.set('loading');
-    // El backend limita el tamaño de página a 100.
-    this.contractsSvc.list(0, 100).subscribe({
+    this.contractsSvc.list(0, CONTRACT_SELECTOR_SIZE).subscribe({
       next: (data) => {
         this.contracts.set(data.content);
         const first = data.content[0];

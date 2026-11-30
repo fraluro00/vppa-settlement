@@ -18,7 +18,11 @@
             data-testid="select-run-month"
           >
             @for (name of months; track $index) {
-              <option [value]="$index + 1" [selected]="$index + 1 === runMonth()">
+              <option
+                [value]="$index + 1"
+                [selected]="$index + 1 === runMonth()"
+                [disabled]="isFutureMonth($index + 1)"
+              >
                 {{ name }}
               </option>
             }
@@ -52,7 +56,7 @@
   <!-- Resultado del run -->
   <div aria-live="polite">
     @if (runError(); as msg) {
-      <div class="card run-panel run-panel--conflict" role="alert" data-testid="run-conflict">
+      <div class="card run-panel run-panel--conflict" data-testid="run-conflict">
         <p class="run-message">{{ msg }}</p>
         <button class="btn btn--ghost btn--sm" type="button" (click)="dismissRun()">Cerrar</button>
       </div>
@@ -136,7 +140,7 @@
   } @else if (state() === 'error') {
     <div class="card error-state" data-testid="state-error">
       <p class="error-msg">{{ errorMsg() ?? 'Error al cargar las liquidaciones.' }}</p>
-      <button class="btn btn--ghost" type="button" (click)="goToPage(0)">Reintentar</button>
+      <button class="btn btn--ghost" type="button" (click)="retry()" data-testid="btn-retry">Reintentar</button>
     </div>
   } @else {
     <div class="card">
@@ -164,6 +168,7 @@
                 <td>
                   <span
                     class="badge status-badge"
+                    [title]="c.detail"
                     [class.badge--ok]="c.complete"
                     [class.badge--partial]="!c.complete"
                     data-testid="completeness"
@@ -201,6 +206,7 @@
             [value]="pagination().size"
             (change)="changePageSize($event)"
             aria-label="Liquidaciones por página"
+            data-testid="page-size"
           >
             <option value="10">10 / pág</option>
             <option value="20">20 / pág</option>
@@ -215,7 +221,7 @@
           >
             Anterior
           </button>
-          <span class="paginator-page"
+          <span class="paginator-page" data-testid="pagination-page"
             >{{ pagination().page + 1 }} / {{ pagination().totalPages }}</span
           >
           <button

@@ -2,10 +2,9 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient, HttpErrorResponse } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { Observable, of, throwError } from 'rxjs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Observable, Subject, of, throwError } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
-import { ToastService } from '../../core/toast/toast.service';
 import { ContractsService } from '../contracts/contracts.service';
 import { Contract, ContractPage } from '../contracts/contracts.types';
 import { SettlementsService } from './settlements.service';
@@ -16,6 +15,7 @@ import {
   completeness,
   defaultPeriod,
   formatPeriod,
+  isFutureMonth,
   yearOptions,
 } from './settlements.page';
 
@@ -71,15 +71,18 @@ async function setup(
     contracts?: Contract[];
     settlements?: Settlement[];
     run?: Observable<RunResult>;
+    listContracts?: () => Observable<ContractPage>;
+    list?: (contractId: string, page: number, size: number) => Observable<SettlementPage>;
   } = {},
 ) {
   const { isAdmin = false, contracts = [VIRTUAL, PAP], settlements = [POSITIVE, NEGATIVE] } = opts;
-  const contractsSvc = { list: vi.fn(() => of(contractPage(...contracts))) };
+  const listContracts = opts.listContracts ?? (() => of(contractPage(...contracts)));
+  const list = opts.list ?? (() => of(settlementPage(...settlements)));
+  const contractsSvc = { list: vi.fn(listContracts) };
   const svc = {
-    list: vi.fn(() => of(settlementPage(...settlements))),
+    list: vi.fn(list),
     run: vi.fn(() => opts.run ?? of({ period: '2026-10', settled: [], skipped: [] })),
   };
-  const toast = { error: vi.fn(), success: vi.fn() };
 
   TestBed.resetTestingModule();
   await TestBed.configureTestingModule({
@@ -90,7 +93,6 @@ async function setup(
       { provide: AuthService, useValue: makeAuth(isAdmin) },
       { provide: ContractsService, useValue: contractsSvc },
       { provide: SettlementsService, useValue: svc },
-      { provide: ToastService, useValue: toast },
     ],
   }).compileComponents();
 
@@ -98,45 +100,71 @@ async function setup(
   fixture.detectChanges();
   await fixture.whenStable();
   fixture.detectChanges();
-  return { fixture, el: fixture.nativeElement as HTMLElement, svc, contractsSvc, toast };
+  return { fixture, el: fixture.nativeElement as HTMLElement, svc, contractsSvc };
 }
 
 const q = (el: HTMLElement, id: string) => el.querySelector(`[data-testid="${id}"]`);
 
-async function clickRun(fixture: Awaited<ReturnType<typeof setup>>['fixture']) {
-  (q(fixture.nativeElement, 'btn-liquidar') as HTMLButtonElement).click();
+type Fixture = Awaited<ReturnType<typeof setup>>['fixture'];
+
+async function click(fixture: Fixture, testId: string) {
+  (q(fixture.nativeElement, testId) as HTMLButtonElement).click();
   await fixture.whenStable();
   fixture.detectChanges();
+}
+
+const clickRun = (fixture: Fixture) => click(fixture, 'btn-liquidar');
+
+function choose(fixture: Fixture, testId: string, value: string) {
+  const select = q(fixture.nativeElement, testId) as HTMLSelectElement;
+  select.value = value;
+  select.dispatchEvent(new Event('change'));
+  fixture.detectChanges();
+}
+
+const serverError = () => throwError(() => new HttpErrorResponse({ status: 500 }));
+
+function pagedList(totalElements: number) {
+  return vi.fn((_id: string, page: number, size: number) =>
+    of<SettlementPage>({
+      content: [POSITIVE],
+      page,
+      size,
+      totalElements,
+      totalPages: Math.ceil(totalElements / size),
+    }),
+  );
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 describe('completeness', () => {
-  it('completa cuando se liquidaron todas las horas esperadas', () => {
-    expect(completeness({ hoursSettled: 744, expectedHours: 744 })).toEqual({
+  it('completa según Settlement.complete', () => {
+    expect(completeness({ complete: true, hoursSettled: 744, expectedHours: 744 })).toEqual({
       complete: true,
       label: 'Completa',
+      detail: '744 de 744 horas',
     });
   });
 
-  it('parcial cuando faltan horas por liquidar', () => {
-    expect(completeness({ hoursSettled: 600, expectedHours: 744 })).toEqual({
+  it('parcial: las horas solo alimentan el texto de detalle', () => {
+    expect(completeness({ complete: false, hoursSettled: 600, expectedHours: 744 })).toEqual({
       complete: false,
       label: 'Parcial',
+      detail: '600 de 744 horas',
     });
   });
 
-  it('parcial con 0 horas liquidadas', () => {
-    expect(completeness({ hoursSettled: 0, expectedHours: 744 })).toEqual({
-      complete: false,
-      label: 'Parcial',
-    });
+  it('no recalcula la completitud a partir de las horas', () => {
+    expect(completeness({ complete: false, hoursSettled: 744, expectedHours: 744 }).complete).toBe(
+      false,
+    );
   });
 });
 
 describe('periodos', () => {
-  it('formatPeriod pasa YYYY-MM a mes y año en es-ES', () => {
-    expect(formatPeriod('2026-10')).toBe('octubre 2026');
+  it('formatPeriod pasa YYYY-MM a mes (con inicial mayúscula) y año en es-ES', () => {
+    expect(formatPeriod('2026-10')).toBe('Octubre 2026');
   });
 
   it('buildPeriod rellena el mes con cero', () => {
@@ -150,6 +178,15 @@ describe('periodos', () => {
 
   it('defaultPeriod en enero salta a diciembre del año anterior', () => {
     expect(defaultPeriod(new Date(2026, 0, 15))).toEqual({ year: 2025, month: 12 });
+  });
+
+  it('isFutureMonth: solo los meses posteriores al actual', () => {
+    const today = new Date(2026, 10, 30); // noviembre 2026
+    expect(isFutureMonth(2026, 10, today)).toBe(false);
+    expect(isFutureMonth(2026, 11, today)).toBe(false);
+    expect(isFutureMonth(2026, 12, today)).toBe(true);
+    expect(isFutureMonth(2027, 1, today)).toBe(true);
+    expect(isFutureMonth(2025, 12, today)).toBe(false);
   });
 
   it('yearOptions devuelve los últimos 3 años', () => {
@@ -185,6 +222,7 @@ describe('SettlementsPage', () => {
     expect(badges[0].textContent?.trim()).toBe('Completa');
     expect(badges[0].classList.contains('badge--ok')).toBe(true);
     expect(badges[1].textContent?.trim()).toBe('Parcial');
+    expect(badges[1].getAttribute('title')).toBe('600 de 744 horas');
     // La columna Horas ya muestra n / m.
     expect(el.querySelectorAll('tbody tr')[1].textContent).toContain('600 / 744');
     expect(badges[1].classList.contains('badge--partial')).toBe(true);
@@ -267,12 +305,12 @@ describe('SettlementsPage', () => {
       expect(svc.list).toHaveBeenCalledTimes(2);
     });
 
-    it('un 409 muestra un mensaje claro y no un toast', async () => {
+    it('un 409 muestra un mensaje claro en la pantalla', async () => {
       const err = new HttpErrorResponse({
         status: 409,
         error: { detail: 'No hay precios cargados para el período 2026-10' },
       });
-      const { fixture, el, toast } = await setup({
+      const { fixture, el } = await setup({
         isAdmin: true,
         run: throwError(() => err),
       });
@@ -280,7 +318,6 @@ describe('SettlementsPage', () => {
 
       expect(q(el, 'run-conflict')?.textContent).toContain('No hay precios cargados');
       expect(q(el, 'run-result')).toBeNull();
-      expect(toast.error).not.toHaveBeenCalled();
     });
 
     it('un 409 sin detalle usa el mensaje por defecto', async () => {
@@ -290,6 +327,149 @@ describe('SettlementsPage', () => {
       });
       await clickRun(fixture);
       expect(q(el, 'run-conflict')?.textContent).toContain('No hay precios cargados para ese mes');
+    });
+  });
+
+  describe('errores y Reintentar', () => {
+    it('si fallan los contratos, Reintentar vuelve a pedirlos y carga las liquidaciones', async () => {
+      const listContracts = vi
+        .fn()
+        .mockReturnValueOnce(serverError())
+        .mockReturnValue(of(contractPage(VIRTUAL, PAP)));
+      const { fixture, el, svc } = await setup({ listContracts });
+
+      expect(q(el, 'state-error')).not.toBeNull();
+      expect(svc.list).not.toHaveBeenCalled();
+
+      await click(fixture, 'btn-retry');
+
+      expect(listContracts).toHaveBeenCalledTimes(2);
+      expect(svc.list).toHaveBeenCalledWith('c1', 0, 20);
+      expect(q(el, 'state-error')).toBeNull();
+      expect(q(el, 'settlement-table')).not.toBeNull();
+    });
+
+    it('si fallan las liquidaciones, Reintentar repite solo esa petición', async () => {
+      const list = vi
+        .fn()
+        .mockReturnValueOnce(serverError())
+        .mockReturnValue(of(settlementPage(POSITIVE)));
+      const { fixture, el, svc, contractsSvc } = await setup({ list });
+
+      expect(q(el, 'state-error')).not.toBeNull();
+
+      await click(fixture, 'btn-retry');
+
+      expect(contractsSvc.list).toHaveBeenCalledTimes(1);
+      expect(svc.list).toHaveBeenCalledTimes(2);
+      expect(svc.list).toHaveBeenLastCalledWith('c1', 0, 20);
+      expect(q(el, 'settlement-table')).not.toBeNull();
+    });
+  });
+
+  describe('paginación', () => {
+    it('Siguiente y Anterior piden la página contigua del mismo contrato', async () => {
+      const { fixture, el, svc } = await setup({ list: pagedList(45) });
+      expect(q(el, 'pagination-page')?.textContent?.trim()).toBe('1 / 3');
+      expect((q(el, 'pagination-prev') as HTMLButtonElement).disabled).toBe(true);
+
+      await click(fixture, 'pagination-next');
+      expect(svc.list).toHaveBeenLastCalledWith('c1', 1, 20);
+      expect(q(el, 'pagination-page')?.textContent?.trim()).toBe('2 / 3');
+
+      await click(fixture, 'pagination-prev');
+      expect(svc.list).toHaveBeenLastCalledWith('c1', 0, 20);
+      expect(q(el, 'pagination-page')?.textContent?.trim()).toBe('1 / 3');
+    });
+
+    it('en la última página no se puede avanzar', async () => {
+      const { fixture, el } = await setup({ list: pagedList(45) });
+      await click(fixture, 'pagination-next');
+      await click(fixture, 'pagination-next');
+      expect(q(el, 'pagination-page')?.textContent?.trim()).toBe('3 / 3');
+      expect((q(el, 'pagination-next') as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it('cambiar el tamaño vuelve a la primera página con el nuevo tamaño', async () => {
+      const { fixture, el, svc } = await setup({ list: pagedList(45) });
+      await click(fixture, 'pagination-next');
+
+      choose(fixture, 'page-size', '50');
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(svc.list).toHaveBeenLastCalledWith('c1', 0, 50);
+      expect(q(el, 'pagination-page')?.textContent?.trim()).toBe('1 / 1');
+    });
+  });
+
+  describe('respuestas obsoletas', () => {
+    it('ignora la respuesta de un contrato anterior que llega tarde', async () => {
+      const first = new Subject<SettlementPage>();
+      const second = new Subject<SettlementPage>();
+      const list = vi.fn().mockReturnValueOnce(first).mockReturnValueOnce(second);
+      const { fixture, el } = await setup({ list });
+
+      choose(fixture, 'select-contract', 'c2');
+      second.next(settlementPage(NEGATIVE));
+      first.next(settlementPage(POSITIVE)); // llega tarde: es del contrato anterior
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      const amounts = Array.from(el.querySelectorAll('[data-testid="amount"]')).map((c) =>
+        c.textContent?.trim(),
+      );
+      expect(amounts).toEqual(['-987,65 €']);
+    });
+
+    it('ignora el error de un contrato anterior que llega tarde', async () => {
+      const first = new Subject<SettlementPage>();
+      const second = new Subject<SettlementPage>();
+      const list = vi.fn().mockReturnValueOnce(first).mockReturnValueOnce(second);
+      const { fixture, el } = await setup({ list });
+
+      choose(fixture, 'select-contract', 'c2');
+      second.next(settlementPage(NEGATIVE));
+      first.error(new HttpErrorResponse({ status: 500 }));
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(q(el, 'state-error')).toBeNull();
+      expect(q(el, 'settlement-table')).not.toBeNull();
+    });
+  });
+
+  describe('meses futuros', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date(2026, 10, 15)); // 15 nov 2026
+    });
+    afterEach(() => vi.useRealTimers());
+
+    it('desactiva los meses posteriores al actual en el año en curso', async () => {
+      const { fixture, el } = await setup({ isAdmin: true });
+      choose(fixture, 'select-run-year', '2026');
+
+      const options = Array.from((q(el, 'select-run-month') as HTMLSelectElement).options);
+      expect(options.filter((o) => o.disabled).map((o) => o.value)).toEqual(['12']);
+    });
+
+    it('en años anteriores todos los meses están disponibles', async () => {
+      const { fixture, el } = await setup({ isAdmin: true });
+      choose(fixture, 'select-run-year', '2025');
+
+      const options = Array.from((q(el, 'select-run-month') as HTMLSelectElement).options);
+      expect(options.some((o) => o.disabled)).toBe(false);
+    });
+
+    it('al volver al año en curso, un mes futuro pasa al mes actual', async () => {
+      const { fixture, svc } = await setup({ isAdmin: true });
+      choose(fixture, 'select-run-year', '2025');
+      choose(fixture, 'select-run-month', '12');
+      choose(fixture, 'select-run-year', '2026');
+
+      await clickRun(fixture);
+      expect(svc.run).toHaveBeenCalledWith('2026-11');
     });
   });
 });
