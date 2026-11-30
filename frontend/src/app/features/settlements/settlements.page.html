@@ -1,0 +1,234 @@
+<div class="settlements-page page">
+  <!-- Cabecera de página -->
+  <div class="page-header">
+    <h1 class="page-title">Liquidaciones</h1>
+    @if (auth.isAdmin()) {
+      <form
+        class="run-form"
+        (submit)="$event.preventDefault(); onRun()"
+        aria-label="Liquidar un mes"
+        data-testid="run-form"
+      >
+        <div class="field">
+          <label class="field__label" for="run-month">Mes</label>
+          <select
+            id="run-month"
+            class="input select"
+            (change)="setRunMonth($event)"
+            data-testid="select-run-month"
+          >
+            @for (name of months; track $index) {
+              <option [value]="$index + 1" [selected]="$index + 1 === runMonth()">
+                {{ name }}
+              </option>
+            }
+          </select>
+        </div>
+        <div class="field">
+          <label class="field__label" for="run-year">Año</label>
+          <select
+            id="run-year"
+            class="input select"
+            (change)="setRunYear($event)"
+            data-testid="select-run-year"
+          >
+            @for (y of years; track y) {
+              <option [value]="y" [selected]="y === runYear()">{{ y }}</option>
+            }
+          </select>
+        </div>
+        <button
+          class="btn btn--primary"
+          type="submit"
+          [disabled]="running()"
+          data-testid="btn-liquidar"
+        >
+          {{ running() ? 'Liquidando…' : 'Liquidar mes' }}
+        </button>
+      </form>
+    }
+  </div>
+
+  <!-- Resultado del run -->
+  <div aria-live="polite">
+    @if (runError(); as msg) {
+      <div class="card run-panel run-panel--conflict" role="alert" data-testid="run-conflict">
+        <p class="run-message">{{ msg }}</p>
+        <button class="btn btn--ghost btn--sm" type="button" (click)="dismissRun()">Cerrar</button>
+      </div>
+    }
+    @if (runResult(); as result) {
+      <div class="card run-panel" data-testid="run-result">
+        <div class="run-panel__head">
+          <p class="run-summary">
+            <strong>{{ formatPeriod(result.period) }}</strong>:
+            <span data-testid="run-settled-count">
+              {{ result.settled.length }}
+              {{ result.settled.length === 1 ? 'contrato liquidado' : 'contratos liquidados' }}
+            </span>
+            ·
+            <span data-testid="run-skipped-count">
+              {{ result.skipped.length }}
+              {{ result.skipped.length === 1 ? 'saltado' : 'saltados' }}
+            </span>
+          </p>
+          <button class="btn btn--ghost btn--sm" type="button" (click)="dismissRun()">
+            Cerrar
+          </button>
+        </div>
+        @if (result.skipped.length > 0) {
+          <ul
+            class="skipped-list"
+            tabindex="0"
+            aria-label="Contratos saltados"
+            data-testid="run-skipped-list"
+          >
+            @for (sk of result.skipped; track sk.contractId) {
+              <li class="skipped-item">
+                <span class="skipped-name" [title]="contractName(sk.contractId)">{{
+                  contractName(sk.contractId)
+                }}</span>
+                <span class="skipped-reason">{{ sk.reason }}</span>
+              </li>
+            }
+          </ul>
+        }
+      </div>
+    }
+  </div>
+
+  <!-- Selector de contrato -->
+  @if (contracts().length > 0) {
+    <div class="toolbar">
+      <div class="field toolbar__contract">
+        <label class="field__label" for="contract">Contrato</label>
+        <select
+          id="contract"
+          class="input select"
+          (change)="selectContract($event)"
+          data-testid="select-contract"
+        >
+          @for (c of contracts(); track c.id) {
+            <option
+              [value]="c.id"
+              [selected]="c.id === selectedContractId()"
+              [title]="c.counterparty"
+            >
+              {{ c.counterparty }} · {{ c.type === 'VIRTUAL' ? 'Virtual' : 'Producción' }}
+            </option>
+          }
+        </select>
+      </div>
+    </div>
+  }
+
+  <!-- Área de datos -->
+  @if (state() === 'loading') {
+    <div class="card skeleton table-skeleton"></div>
+  } @else if (state() === 'no-contracts') {
+    <div class="card empty-state" data-testid="state-no-contracts">
+      <p>Sin contratos. Crea uno en Contratos.</p>
+    </div>
+  } @else if (state() === 'empty') {
+    <div class="card empty-state" data-testid="state-empty">
+      <p>Este contrato aún no tiene liquidaciones.</p>
+    </div>
+  } @else if (state() === 'error') {
+    <div class="card error-state" data-testid="state-error">
+      <p class="error-msg">{{ errorMsg() ?? 'Error al cargar las liquidaciones.' }}</p>
+      <button class="btn btn--ghost" type="button" (click)="goToPage(0)">Reintentar</button>
+    </div>
+  } @else {
+    <div class="card">
+      <div class="table-wrapper">
+        <table class="data-table" data-testid="settlement-table">
+          <thead>
+            <tr>
+              <th>Periodo</th>
+              <th class="col-right">Importe</th>
+              <th class="col-right">Energía</th>
+              <th class="col-right">Horas</th>
+              <th>Estado</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (s of settlements(); track s.id) {
+              @let c = completeness(s);
+              <tr>
+                <td class="period-cell">{{ formatPeriod(s.period) }}</td>
+                <td class="numeric col-right" data-testid="amount">
+                  {{ s.amountEur | eur: true }}
+                </td>
+                <td class="numeric col-right">{{ s.totalEnergyMwh | mwh }}</td>
+                <td class="numeric col-right">{{ s.hoursSettled }} / {{ s.expectedHours }}</td>
+                <td>
+                  <span
+                    class="badge status-badge"
+                    [class.badge--ok]="c.complete"
+                    [class.badge--partial]="!c.complete"
+                    data-testid="completeness"
+                    >{{ c.label }}</span
+                  >
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      @if (selectedContract()?.type === 'VIRTUAL') {
+        <div class="legend" data-testid="virtual-legend">
+          <p>
+            Importe positivo: a favor del generador (el precio fijo superó al spot). Negativo: a favor
+            del comprador (el spot superó al precio fijo).
+          </p>
+        </div>
+      }
+
+      <!-- Paginador -->
+      <div class="paginator">
+        <span class="paginator-info">
+          Mostrando
+          {{ pagination().page * pagination().size + 1 }}–{{
+            pagination().page * pagination().size + settlements().length
+          }}
+          de {{ pagination().totalElements }}
+          {{ pagination().totalElements === 1 ? 'liquidación' : 'liquidaciones' }}
+        </span>
+        <div class="paginator-controls">
+          <select
+            class="input select paginator-size"
+            [value]="pagination().size"
+            (change)="changePageSize($event)"
+            aria-label="Liquidaciones por página"
+          >
+            <option value="10">10 / pág</option>
+            <option value="20">20 / pág</option>
+            <option value="50">50 / pág</option>
+          </select>
+          <button
+            class="btn btn--ghost btn--sm"
+            type="button"
+            [disabled]="pagination().page === 0"
+            (click)="goToPage(pagination().page - 1)"
+            data-testid="pagination-prev"
+          >
+            Anterior
+          </button>
+          <span class="paginator-page"
+            >{{ pagination().page + 1 }} / {{ pagination().totalPages }}</span
+          >
+          <button
+            class="btn btn--ghost btn--sm"
+            type="button"
+            [disabled]="pagination().page >= pagination().totalPages - 1"
+            (click)="goToPage(pagination().page + 1)"
+            data-testid="pagination-next"
+          >
+            Siguiente
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+</div>
