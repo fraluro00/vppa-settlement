@@ -383,6 +383,16 @@ body {
     }
   }
 
+  /* Acción destructiva (confirmar un borrado). */
+  &.btn--danger {
+    background: var(--color-danger);
+    color: #fff;
+
+    &:hover {
+      filter: brightness(1.1);
+    }
+  }
+
   &:disabled {
     opacity: 0.45;
     pointer-events: none;
@@ -446,6 +456,36 @@ input[type='number'] {
   padding: var(--space-6);
   max-width: 1200px;
   margin: 0 auto;
+}
+
+/* Cabecera de página: título a la izquierda y acciones a la derecha. */
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.page-title {
+  font-size: var(--text-lg);
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+/* Campo de formulario: etiqueta en mayúsculas sobre el control. */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.field__label {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
 }
 
 .field-error {

@@ -4,33 +4,10 @@
   gap: var(--space-4);
 }
 
+/* La cabecera lleva el formulario «Liquidar mes»: se alinea por abajo con las etiquetas y envuelve. */
 .page-header {
-  display: flex;
   align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--space-4);
   flex-wrap: wrap;
-}
-
-.page-title {
-  font-size: var(--text-lg);
-  font-weight: 600;
-  color: var(--color-text);
-}
-
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-width: 0;
-}
-
-.field__label {
-  font-size: var(--text-xs);
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--color-text-secondary);
 }
 
 /* ── Formulario «Liquidar mes» ─────────────────────── */

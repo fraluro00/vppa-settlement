@@ -193,6 +193,18 @@ padding: var(--space-2) var(--space-4);
 /* Disabled: */ opacity: 0.45;
 ```
 
+### Botón destructivo
+
+```css
+/* .btn.btn--danger */
+background: var(--color-danger);
+color: white;
+/* Hover: */ filter: brightness(1.1);
+/* Disabled: */ opacity: 0.45;
+```
+
+Solo para el paso de confirmación de una acción destructiva (p. ej. «Borrar» en la confirmación inline de una alerta). El botón que abre esa confirmación es `.btn--ghost`; la confirmación lleva además un `.btn--ghost` «Cancelar» que recibe el foco al abrirse, y la fila afectada se tiñe con `row--error`.
+
 ---
 
 ## Estados obligatorios

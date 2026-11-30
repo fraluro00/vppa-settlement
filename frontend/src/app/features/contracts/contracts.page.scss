@@ -4,19 +4,6 @@
   gap: var(--space-4);
 }
 
-.page-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-}
-
-.page-title {
-  font-size: var(--text-lg);
-  font-weight: 600;
-  color: var(--color-text);
-}
-
 /* ── Formulario ─────────────────────────────────────── */
 .form-card {
   padding: var(--space-5);
@@ -49,29 +36,15 @@
   gap: var(--space-3) var(--space-4);
 }
 
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-
-  &--wide {
-    grid-column: 1 / -1;
-  }
-}
-
-.field__label {
-  font-size: var(--text-xs);
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--color-text-secondary);
-}
-
 .optional {
   font-weight: 400;
   text-transform: none;
   letter-spacing: 0;
   color: var(--color-text-secondary);
+}
+
+.field--wide {
+  grid-column: 1 / -1;
 }
 
 .form-error-global {
