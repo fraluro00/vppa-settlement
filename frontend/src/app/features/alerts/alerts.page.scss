@@ -45,6 +45,12 @@
   position: relative;
 }
 
+/* Columna ajustada a su contenido: la holgura de la tabla la absorbe la columna Estado. */
+.col-fit {
+  width: 1%;
+  white-space: nowrap;
+}
+
 .time-cell {
   white-space: nowrap;
 }
@@ -71,13 +77,23 @@
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
-  flex-wrap: wrap;
   gap: var(--space-2);
 }
 
 .confirm__text {
   font-size: var(--text-sm);
   color: var(--color-text);
-  white-space: normal;
+  white-space: nowrap;
   text-align: right;
+}
+
+/* En estrecho la confirmación se parte en varias líneas dentro de su celda. */
+@media (max-width: 40rem) {
+  .confirm {
+    flex-wrap: wrap;
+  }
+
+  .confirm__text {
+    white-space: normal;
+  }
 }

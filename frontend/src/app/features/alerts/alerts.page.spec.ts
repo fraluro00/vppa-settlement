@@ -156,6 +156,19 @@ describe('AlertsPage', () => {
   beforeEach(() => TestBed.resetTestingModule());
 
   describe('listado de alertas', () => {
+    it('ordena las columnas: Dirección, Umbral, Estado y acciones', async () => {
+      const { section } = await setup();
+      const headers = Array.from(section('alerts-section').querySelectorAll('thead th')).map((th) =>
+        th.textContent?.trim(),
+      );
+      expect(headers).toEqual(['Dirección', 'Umbral', 'Estado', 'Acciones']);
+
+      const cells = Array.from(section('alerts-section').querySelector('tbody tr')!.children).map(
+        (td) => td.textContent?.replace(/\s+/g, ' ').trim(),
+      );
+      expect(cells.slice(0, 3)).toEqual(['Por encima (≥)', '150,00 €/MWh', 'Activa']);
+    });
+
     it('muestra umbral, dirección y estado', async () => {
       const { section } = await setup();
       const rows = section('alerts-section').querySelectorAll('tbody tr');

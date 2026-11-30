@@ -93,19 +93,19 @@
           <table class="data-table" data-testid="alerts-table">
             <thead>
               <tr>
-                <th class="col-right">Umbral</th>
-                <th>Dirección</th>
+                <th class="col-fit">Dirección</th>
+                <th class="col-fit col-right">Umbral</th>
                 <th>Estado</th>
-                <th><span class="visually-hidden">Acciones</span></th>
+                <th class="col-fit"><span class="visually-hidden">Acciones</span></th>
               </tr>
             </thead>
             <tbody>
               @for (a of alerts(); track a.id) {
                 <tr [class.row--error]="confirmingId() === a.id">
-                  <td class="numeric col-right">{{ a.thresholdEurMwh | eurMwh }}</td>
-                  <td>
+                  <td class="col-fit">
                     <span class="badge badge--neutral">{{ directionLabel(a.direction) }}</span>
                   </td>
+                  <td class="numeric col-right col-fit">{{ a.thresholdEurMwh | eurMwh }}</td>
                   <td>
                     <span
                       class="badge"
@@ -114,7 +114,7 @@
                       >{{ a.active ? 'Activa' : 'Inactiva' }}</span
                     >
                   </td>
-                  <td class="actions-cell">
+                  <td class="actions-cell col-fit">
                     @if (confirmingId() === a.id) {
                       <div
                         class="confirm"
