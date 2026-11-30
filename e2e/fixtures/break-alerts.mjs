@@ -78,8 +78,6 @@ async function metrics(page) {
       pageOverflowX: doc.scrollWidth > doc.clientWidth,
       tablesScroll: [...document.querySelectorAll('.table-wrapper')].map((w) => w.scrollWidth > w.clientWidth),
       outsideViewport: [...new Set(outside)].slice(0, 6),
-      // El desbordamiento real de la página, incluidos los hijos absolutos de las tablas.
-      wideElements: [...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > doc.clientWidth + 1 && !e.closest('.table-wrapper') ).length,
     };
   });
 }

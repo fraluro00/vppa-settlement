@@ -98,6 +98,20 @@ describe('PaginatorComponent', () => {
     expect(select.value).toBe('20');
   });
 
+  it('si el tamaño actual no está en la lista, lo añade ordenado y lo marca', () => {
+    const { fixture, host, q } = setup();
+    host.size.set(10);
+    fixture.detectChanges();
+    const select = q('page-size') as HTMLSelectElement;
+    expect(Array.from(select.options).map((o) => o.value)).toEqual(['5', '10', '20']);
+    expect(select.value).toBe('10');
+  });
+
+  it('no duplica el tamaño actual si ya está en la lista', () => {
+    const { q } = setup();
+    expect((q('page-size') as HTMLSelectElement).options).toHaveLength(2);
+  });
+
   it('emite el tamaño elegido', () => {
     const { fixture, host, q } = setup();
     const select = q('page-size') as HTMLSelectElement;

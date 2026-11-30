@@ -16,14 +16,6 @@ export interface AlertNotification {
   direction: AlertDirection;
 }
 
-export interface Page<T> {
-  content: T[];
-  page: number;
-  size: number;
-  totalElements: number;
-  totalPages: number;
-}
-
 export interface AlertPayload {
   thresholdEurMwh: number;
   direction: AlertDirection;

@@ -127,14 +127,9 @@
   }
 }
 
-/* Solo icono en el botón de salir; el texto sigue disponible para lectores de pantalla. */
+/* Solo icono en el botón de salir; su nombre accesible lo da el aria-label. */
 @media (max-width: 30rem) {
   .btn-logout span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
+    display: none;
   }
 }

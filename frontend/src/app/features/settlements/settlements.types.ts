@@ -1,3 +1,5 @@
+import { Page } from '../../core/api/page';
+
 export interface Settlement {
   id: string;
   contractId: string;
@@ -9,13 +11,7 @@ export interface Settlement {
   complete: boolean;
 }
 
-export interface SettlementPage {
-  content: Settlement[];
-  page: number;
-  size: number;
-  totalElements: number;
-  totalPages: number;
-}
+export type SettlementPage = Page<Settlement>;
 
 export interface SettledItem {
   contractId: string;

@@ -14,7 +14,13 @@
       <span class="role-badge" [class.role-badge--admin]="auth.isAdmin()" data-testid="user-role">{{
         auth.role()
       }}</span>
-      <button class="btn-logout" type="button" (click)="logout()" data-testid="btn-logout">
+      <button
+        class="btn-logout"
+        type="button"
+        aria-label="Cerrar sesión"
+        (click)="logout()"
+        data-testid="btn-logout"
+      >
         <svg lucideLogOut class="btn-logout__icon" aria-hidden="true"></svg>
         <span>Cerrar sesión</span>
       </button>

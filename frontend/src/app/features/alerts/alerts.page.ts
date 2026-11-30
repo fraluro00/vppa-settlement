@@ -4,6 +4,7 @@ import {
   ElementRef,
   Injector,
   afterNextRender,
+  computed,
   inject,
   signal,
   viewChild,
@@ -21,6 +22,7 @@ import { ToastService } from '../../core/toast/toast.service';
 import { AlertsService } from './alerts.service';
 import { AlertDirection, AlertNotification, PriceAlert } from './alerts.types';
 
+
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 /** ABOVE salta con precio ≥ umbral y BELOW con precio ≤ umbral (AlertEvaluator). */
@@ -32,6 +34,8 @@ export function directionLabel(direction: AlertDirection): string {
  * Alerta que disparó el aviso: dirección + umbral si la alerta está en la búsqueda,
  * y dirección + id corto si no (p. ej. más de 100 alertas).
  */
+const EUR_MWH = new EurMwhPipe();
+
 export function describeAlert(
   n: Pick<AlertNotification, 'alertId' | 'direction'>,
   lookup: ReadonlyMap<string, PriceAlert>,
@@ -39,8 +43,7 @@ export function describeAlert(
   const alert = lookup.get(n.alertId);
   const label = directionLabel(n.direction);
   if (!alert) return `${label} · alerta ${n.alertId.slice(0, 8)}`;
-  const threshold = new EurMwhPipe().transform(alert.thresholdEurMwh);
-  return `${label} ${threshold}`;
+  return `${label} ${EUR_MWH.transform(alert.thresholdEurMwh)}`;
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
@@ -62,9 +65,11 @@ export class AlertsPage {
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly alertsHeading = viewChild<ElementRef<HTMLElement>>('alertsHeading');
+  private readonly cancelButton = viewChild<ElementRef<HTMLElement>>('cancelBtn');
 
   private alertsSeq = 0;
   private notificationsSeq = 0;
+  private lookupSeq = 0;
 
   protected readonly directionLabel = directionLabel;
   protected readonly formatMadridDateTime = formatMadridDateTime;
@@ -98,9 +103,10 @@ export class AlertsPage {
     this.loadLookup();
   }
 
-  protected describeAlert(n: AlertNotification): string {
-    return describeAlert(n, this.lookup());
-  }
+  /** Filas del historial con la alerta ya descrita; se recalcula solo si cambian avisos o búsqueda. */
+  protected readonly notificationRows = computed(() =>
+    this.notifications().map((n) => ({ n, alert: describeAlert(n, this.lookup()) })),
+  );
 
   // ── Alta ──────────────────────────────────────────────────────────────────
 
@@ -139,7 +145,7 @@ export class AlertsPage {
 
   protected askDelete(id: string): void {
     this.confirmingId.set(id);
-    this.focusAfterRender('[data-testid="btn-cancel-delete"]');
+    afterNextRender(() => this.cancelButton()?.nativeElement.focus(), { injector: this.injector });
   }
 
   protected cancelDelete(): void {
@@ -214,7 +220,8 @@ export class AlertsPage {
 
   // ── Carga ─────────────────────────────────────────────────────────────────
 
-  private loadAlerts(page: number, onLoaded?: () => void): void {
+  /** `onSettled` se ejecuta al terminar la carga, con éxito o con error. */
+  private loadAlerts(page: number, onSettled?: () => void): void {
     const seq = ++this.alertsSeq;
     this.alertsState.set('loading');
     this.svc.list(page, this.alertsPagination().size).subscribe({
@@ -228,12 +235,13 @@ export class AlertsPage {
           totalElements: data.totalElements,
         });
         this.alertsState.set(data.content.length > 0 ? 'idle' : 'empty');
-        onLoaded?.();
+        onSettled?.();
       },
       error: (err: unknown) => {
         if (seq !== this.alertsSeq) return;
         this.alertsError.set(this.errorMessage(err, 'Error al cargar las alertas.'));
         this.alertsState.set('error');
+        onSettled?.();
       },
     });
   }
@@ -263,8 +271,11 @@ export class AlertsPage {
 
   /** Solo para la columna «Alerta»; si falla, se usa el respaldo (dirección + id corto). */
   private loadLookup(): void {
+    const seq = ++this.lookupSeq;
     this.svc.list(0, MAX_PAGE_SIZE).subscribe({
-      next: (data) => this.lookup.set(new Map(data.content.map((a) => [a.id, a]))),
+      next: (data) => {
+        if (seq === this.lookupSeq) this.lookup.set(new Map(data.content.map((a) => [a.id, a])));
+      },
       error: () => undefined,
     });
   }

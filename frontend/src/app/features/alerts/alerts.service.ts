@@ -2,7 +2,8 @@ import { inject, Injectable } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { API_URL } from '../../core/api/api.config';
-import { AlertNotification, AlertPayload, Page, PriceAlert } from './alerts.types';
+import { Page } from '../../core/api/page';
+import { AlertNotification, AlertPayload, PriceAlert } from './alerts.types';
 
 @Injectable({ providedIn: 'root' })
 export class AlertsService {

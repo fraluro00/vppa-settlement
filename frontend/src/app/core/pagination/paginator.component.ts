@@ -21,6 +21,13 @@ export class PaginatorComponent {
   readonly pageChange = output<number>();
   readonly sizeChange = output<number>();
 
+  /** Los tamaños configurados; si el actual no está entre ellos, se añade (ordenado) para poder marcarlo. */
+  protected readonly sizeOptions = computed(() => {
+    const sizes = this.sizes();
+    const size = this.size();
+    return sizes.includes(size) ? sizes : [...sizes, size].sort((a, b) => a - b);
+  });
+
   protected readonly from = computed(() => this.page() * this.size() + 1);
   protected readonly to = computed(() => this.page() * this.size() + this.itemCount());
   protected readonly noun = computed(() =>

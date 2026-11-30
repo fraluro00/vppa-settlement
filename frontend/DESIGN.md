@@ -205,6 +205,14 @@ color: white;
 
 Solo para el paso de confirmación de una acción destructiva (p. ej. «Borrar» en la confirmación inline de una alerta). El botón que abre esa confirmación es `.btn--ghost`; la confirmación lleva además un `.btn--ghost` «Cancelar» que recibe el foco al abrirse, y la fila afectada se tiñe con `row--error`.
 
+### Campo de formulario (`.field`)
+
+Clase global (`styles.scss`): una etiqueta `.field__label` (`--text-xs`, 600, mayúsculas, `--color-text-secondary`) sobre el control, en columna con `--space-1` de separación y `min-width: 0` para que no desborde en filas flex o rejillas. Las pantallas no la redefinen: solo añaden lo suyo (p. ej. `margin-bottom` en el formulario de acceso o `.field--wide` en la rejilla de contratos). El error va debajo con `.field-error`.
+
+### Texto solo para lectores de pantalla (`.visually-hidden`)
+
+Clase global (`styles.scss`) que oculta el texto a la vista pero lo deja en el árbol de accesibilidad: cabeceras de columnas de acciones (`<th><span class="visually-hidden">Acciones</span></th>`) o etiquetas de controles de solo icono. Es `position: absolute`, así que el contenedor con scroll horizontal necesita `position: relative` (como `.table-wrapper` en alertas) para que no escape de él.
+
 ---
 
 ## Estados obligatorios

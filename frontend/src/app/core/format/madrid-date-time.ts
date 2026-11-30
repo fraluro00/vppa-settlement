@@ -1,3 +1,5 @@
+// Formateadores de fecha y hora de Madrid (Europe/Madrid): precios horarios, avisos y gráficas.
+
 const FMT = new Intl.DateTimeFormat('es-ES', {
   timeZone: 'Europe/Madrid',
   day: '2-digit',
@@ -14,4 +16,83 @@ export function formatMadridDateTime(iso: string): string {
   if (Number.isNaN(date.getTime())) return iso;
   const p = Object.fromEntries(FMT.formatToParts(date).map((part) => [part.type, part.value]));
   return `${p['day']}/${p['month']}/${p['year']} ${p['hour']}:${p['minute']}`;
+}
+
+// ── Hora y fecha cortas (gráfica de precios) ───────────────────────────────
+
+function getMadridOffsetMinutes(date: Date): number {
+  // Extracts UTC offset of Europe/Madrid for a given instant via Intl.
+  const fmt = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/Madrid',
+    timeZoneName: 'longOffset',
+    year: 'numeric',
+  });
+  const parts = fmt.formatToParts(date);
+  const tz = parts.find((p) => p.type === 'timeZoneName')?.value ?? 'GMT+00:00';
+  // tz looks like "GMT+02:00" or "GMT+01:00"
+  const match = tz.match(/GMT([+-])(\d{2}):(\d{2})/);
+  if (!match) return 0;
+  const sign = match[1] === '+' ? 1 : -1;
+  return sign * (parseInt(match[2]) * 60 + parseInt(match[3]));
+}
+
+function isMadridDSTTransitionDay(localDate: string): boolean {
+  // localDate = "YYYY-MM-DD" in Madrid local time.
+  // We probe the UTC instants YYYY-MM-DDT00:00Z and YYYY-MM-DDT23:00Z.
+  // This works because Spain (UTC+1/+2) always transitions at 01:00 UTC
+  // (= 02:00 winter → 03:00 summer in spring, or 03:00 summer → 02:00 winter in autumn).
+  // 01:00 UTC falls strictly between 00:00 Z and 23:00 Z, so a different offset
+  // at those two probes reliably identifies the transition day and no adjacent day.
+  const start = new Date(`${localDate}T00:00:00Z`);
+  const end = new Date(`${localDate}T23:00:00Z`);
+  return getMadridOffsetMinutes(start) !== getMadridOffsetMinutes(end);
+}
+
+function formatOffset(offsetMinutes: number): string {
+  const sign = offsetMinutes >= 0 ? '+' : '-';
+  const abs = Math.abs(offsetMinutes);
+  const hh = String(Math.floor(abs / 60)).padStart(2, '0');
+  const mm = String(abs % 60).padStart(2, '0');
+  return `${sign}${hh}:${mm}`;
+}
+
+export function formatMadridDate(iso: string): string {
+  return new Intl.DateTimeFormat('es-ES', {
+    timeZone: 'Europe/Madrid',
+    day: '2-digit',
+    month: '2-digit',
+  }).format(new Date(iso));
+}
+
+/** "HH:MM · dd/MM" — includes offset suffix on DST-transition days. */
+export function formatMadridHourDate(iso: string): string {
+  return `${formatMadridHour(iso)} · ${formatMadridDate(iso)}`;
+}
+
+export function formatMadridHour(iso: string): string {
+  const date = new Date(iso);
+
+  const timeFmt = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/Madrid',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+  const hhmm = timeFmt.format(date); // "HH:MM"
+
+  // Determine the local Madrid date for this instant.
+  const dateFmt = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Madrid',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  });
+  const localDate = dateFmt.format(date); // "YYYY-MM-DD"
+
+  if (!isMadridDSTTransitionDay(localDate)) {
+    return hhmm;
+  }
+
+  const offsetMinutes = getMadridOffsetMinutes(date);
+  return `${hhmm} (${formatOffset(offsetMinutes)})`;
 }

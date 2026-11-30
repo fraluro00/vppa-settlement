@@ -128,6 +128,7 @@
                         <button
                           class="btn btn--ghost btn--sm"
                           type="button"
+                          #cancelBtn
                           aria-describedby="confirm-text"
                           (click)="cancelDelete()"
                           data-testid="btn-cancel-delete"
@@ -215,18 +216,14 @@
               </tr>
             </thead>
             <tbody>
-              @for (n of notifications(); track n.id) {
+              @for (row of notificationRows(); track row.n.id) {
                 <tr>
                   <td class="time-cell" data-testid="notification-hour">
-                    {{ formatMadridDateTime(n.hour) }}
+                    {{ formatMadridDateTime(row.n.hour) }}
                   </td>
-                  <td class="numeric col-right">{{ n.priceEurMwh | eurMwh }}</td>
-                  <td
-                    class="alert-cell"
-                    [title]="describeAlert(n)"
-                    data-testid="notification-alert"
-                  >
-                    {{ describeAlert(n) }}
+                  <td class="numeric col-right">{{ row.n.priceEurMwh | eurMwh }}</td>
+                  <td class="alert-cell" [title]="row.alert" data-testid="notification-alert">
+                    {{ row.alert }}
                   </td>
                 </tr>
               }

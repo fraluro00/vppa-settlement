@@ -12,6 +12,7 @@ import { LucideSun, LucideWind } from '@lucide/angular';
 import { AuthService } from '../../core/auth/auth.service';
 import { ToastService } from '../../core/toast/toast.service';
 import { problemDetail } from '../../core/auth/problem-detail';
+import { decimalsValidator } from '../../core/forms/decimal-validators';
 import { applyServerErrors } from '../../core/forms/server-errors';
 import { EurMwhPipe } from '../../core/pipes/eur-mwh.pipe';
 import { PaginatorComponent } from '../../core/pagination/paginator.component';
@@ -21,18 +22,16 @@ import { Contract, ContractPayload, PpaType, Technology } from './contracts.type
 
 // ── Validators ────────────────────────────────────────────────────────────────
 
-/** Counts decimal places on the string representation of the value. */
+/** Decimal positivo con como máximo `maxDecimals` decimales y `maxInteger` enteros (@Positive + @Digits). */
 export function positiveDecimalsValidator(maxDecimals = 2, maxInteger = 8): ValidatorFn {
+  const decimals = decimalsValidator(maxDecimals, maxInteger);
   return (control: AbstractControl): ValidationErrors | null => {
     const raw = String(control.value ?? '').trim();
     if (!raw || raw === 'null' || raw === 'undefined') return null;
     const num = Number(raw);
     if (isNaN(num) || num <= 0) return { positiveDecimals: { reason: 'nonPositive' } };
-    const [intPart, decPart = ''] = raw.split('.');
-    if (intPart.replace('-', '').length > maxInteger)
-      return { positiveDecimals: { reason: 'tooManyIntegerDigits' } };
-    if (decPart.length > maxDecimals) return { positiveDecimals: { reason: 'tooManyDecimals' } };
-    return null;
+    const err = decimals(control);
+    return err ? { positiveDecimals: err['decimals'] } : null;
   };
 }
 

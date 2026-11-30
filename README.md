@@ -39,6 +39,7 @@ cd e2e && npm install && npx playwright install chromium && npx playwright test
 
 ## Limitaciones conocidas
 - El selector de contratos de la pantalla de liquidaciones carga solo los 100 primeros (tope de página del backend); a partir de ahí, el resto no aparece.
+- La columna «Alerta» del historial de avisos resuelve el umbral con las 100 primeras alertas propias; las demás se muestran como dirección + id corto.
 
 ## Despliegue de la demo
 Ver `docs/adr/0002-hosting-gratuito.md` y la skill `/desplegar-demo` de Claude Code.

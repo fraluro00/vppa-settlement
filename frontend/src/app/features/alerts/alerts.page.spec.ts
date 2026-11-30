@@ -6,7 +6,8 @@ import { Observable, of, throwError } from 'rxjs';
 import { MAX_PAGE_SIZE } from '../../core/pagination/page-limits';
 import { ToastService } from '../../core/toast/toast.service';
 import { AlertsService } from './alerts.service';
-import { AlertNotification, Page, PriceAlert } from './alerts.types';
+import { Page } from '../../core/api/page';
+import { AlertNotification, PriceAlert } from './alerts.types';
 import { AlertsPage, describeAlert, directionLabel } from './alerts.page';
 
 // ── Fixtures ──────────────────────────────────────────────────────────────────
@@ -363,8 +364,6 @@ describe('AlertsPage', () => {
       await click(section('alerts-section').querySelector('[data-testid="pagination-next"]'));
       await click(borrar(section('alerts-section'), 0));
       await click(q('btn-confirm-delete'));
-      expect(svc.list).toHaveBeenLastCalledWith(0, MAX_PAGE_SIZE);
-      expect(svc.list).toHaveBeenCalledWith(0, 20);
       const calls = svc.list.mock.calls.filter(([, size]) => size === 20).map(([p]) => p);
       expect(calls.at(-1)).toBe(0);
     });

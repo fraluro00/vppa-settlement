@@ -8,7 +8,7 @@
     [attr.aria-label]="sizeLabel()"
     data-testid="page-size"
   >
-    @for (s of sizes(); track s) {
+    @for (s of sizeOptions(); track s) {
       <option [value]="s" [selected]="s === size()">{{ s }} / pág</option>
     }
   </select>
