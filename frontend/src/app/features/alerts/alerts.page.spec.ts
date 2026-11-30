@@ -155,6 +155,23 @@ describe('describeAlert', () => {
 describe('AlertsPage', () => {
   beforeEach(() => TestBed.resetTestingModule());
 
+  describe('disposición', () => {
+    it('en el DOM la lista va antes que el alta y el historial al final', async () => {
+      const { q, section } = await setup();
+      const before = (a: Element, b: Element) =>
+        Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(before(section('alerts-section'), q('new-alert')!)).toBe(true);
+      expect(before(q('new-alert')!, section('notifications-section'))).toBe(true);
+    });
+
+    it('el historial ajusta la columna Hora a su contenido', async () => {
+      const { section } = await setup();
+      const hour = section('notifications-section').querySelector('thead th')!;
+      expect(hour.textContent?.trim()).toBe('Hora');
+      expect(hour.classList.contains('col-fit')).toBe(true);
+    });
+  });
+
   describe('listado de alertas', () => {
     it('ordena las columnas: Dirección, Umbral, Estado y acciones', async () => {
       const { section } = await setup();
@@ -341,13 +358,17 @@ describe('AlertsPage', () => {
       expect(svc.delete).not.toHaveBeenCalled();
     });
 
-    it('solo hay una confirmación abierta a la vez', async () => {
+    it('solo hay una confirmación abierta a la vez y va bajo su alerta', async () => {
       const { section, click } = await setup();
       await click(borrar(section('alerts-section'), 0));
-      await click(borrar(section('alerts-section'), 0)); // la fila 2 pasa a ser el primer Borrar visible
-      expect(
-        section('alerts-section').querySelectorAll('[data-testid="btn-confirm-delete"]'),
-      ).toHaveLength(1);
+      await click(borrar(section('alerts-section'), 1)); // abrir otra cierra la anterior
+
+      const confirms = section('alerts-section').querySelectorAll('[data-testid="btn-confirm-delete"]');
+      expect(confirms).toHaveLength(1);
+      const rows = Array.from(section('alerts-section').querySelectorAll('tbody tr'));
+      const confirmRow = rows.find((r) => r.classList.contains('confirm-row'))!;
+      expect(rows.indexOf(confirmRow)).toBe(2); // tras la segunda alerta (filas 0 y 1)
+      expect(borrar(section('alerts-section'), 1).getAttribute('aria-expanded')).toBe('true');
     });
 
     it('al confirmar borra la alerta, avisa y recarga alertas, avisos y búsqueda', async () => {

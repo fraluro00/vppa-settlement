@@ -3,104 +3,44 @@
     <h1 class="page-title">Alertas</h1>
   </div>
 
-  <!-- Alta -->
-  <section class="card form-card" aria-labelledby="new-alert-title" data-testid="new-alert">
-    <h2 id="new-alert-title" class="section-title">Nueva alerta</h2>
-    <form [formGroup]="form" (ngSubmit)="onCreate()" novalidate class="alert-form">
-      <div class="field field--threshold">
-        <label class="field__label" for="threshold">Umbral (€/MWh)</label>
-        <input
-          id="threshold"
-          type="number"
-          inputmode="decimal"
-          step="any"
-          class="input numeric"
-          formControlName="thresholdEurMwh"
-          [class.input--error]="
-            form.controls.thresholdEurMwh.invalid && form.controls.thresholdEurMwh.touched
-          "
-          [attr.aria-invalid]="
-            form.controls.thresholdEurMwh.invalid && form.controls.thresholdEurMwh.touched
-          "
-          aria-describedby="threshold-error"
-          data-testid="input-threshold"
-        />
-      </div>
+  <!-- Lista (izquierda) y alta (derecha); en estrecho se apilan con el alta primero -->
+  <div class="alerts-layout">
+    <!-- Mis alertas -->
+    <section class="table-section alerts-list" aria-labelledby="alerts-title" data-testid="alerts-section">
+      <h2 id="alerts-title" class="section-title" tabindex="-1" #alertsHeading>Mis alertas</h2>
 
-      <div class="field">
-        <label class="field__label" for="direction">Dirección</label>
-        <select
-          id="direction"
-          class="input select"
-          formControlName="direction"
-          data-testid="select-direction"
-        >
-          <option value="ABOVE">{{ directionLabel('ABOVE') }}</option>
-          <option value="BELOW">{{ directionLabel('BELOW') }}</option>
-        </select>
-      </div>
-
-      <button class="btn btn--primary" type="submit" [disabled]="saving()" data-testid="btn-crear">
-        {{ saving() ? 'Creando…' : 'Crear alerta' }}
-      </button>
-    </form>
-
-    <div id="threshold-error" aria-live="polite">
-      @if (form.controls.thresholdEurMwh.touched) {
-        @if (form.controls.thresholdEurMwh.errors?.['required']) {
-          <p class="field-error" data-testid="error-threshold">El umbral es obligatorio.</p>
-        } @else if (form.controls.thresholdEurMwh.errors?.['decimals']) {
-          <p class="field-error" data-testid="error-threshold">
-            Máximo 2 decimales y 8 dígitos enteros.
-          </p>
-        } @else if (form.controls.thresholdEurMwh.errors?.['serverError']) {
-          <p class="field-error" data-testid="error-threshold">
-            {{ form.controls.thresholdEurMwh.errors?.['serverError'] }}
-          </p>
-        }
-      }
-      @if (formError(); as msg) {
-        <p class="field-error" data-testid="form-error">{{ msg }}</p>
-      }
-    </div>
-  </section>
-
-  <!-- Mis alertas -->
-  <section class="table-section" aria-labelledby="alerts-title" data-testid="alerts-section">
-    <h2 id="alerts-title" class="section-title" tabindex="-1" #alertsHeading>Mis alertas</h2>
-
-    @if (alertsState() === 'loading') {
-      <div class="card skeleton table-skeleton"></div>
-    } @else if (alertsState() === 'empty') {
-      <div class="card empty-state" data-testid="alerts-empty">
-        <p>Aún no tienes alertas. Crea la primera arriba.</p>
-      </div>
-    } @else if (alertsState() === 'error') {
-      <div class="card error-state" data-testid="alerts-error">
-        <p class="error-msg">{{ alertsError() }}</p>
-        <button
-          class="btn btn--ghost"
-          type="button"
-          (click)="retryAlerts()"
-          data-testid="btn-retry-alerts"
-        >
-          Reintentar
-        </button>
-      </div>
-    } @else {
-      <div class="card">
-        <div class="table-wrapper">
-          <table class="data-table" data-testid="alerts-table">
-            <thead>
-              <tr>
-                <th class="col-fit">Dirección</th>
-                <th class="col-fit col-right">Umbral</th>
-                <th>Estado</th>
-                <th class="col-fit"><span class="visually-hidden">Acciones</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (a of alerts(); track a.id) {
+      @if (alertsState() === 'loading') {
+        <div class="card skeleton table-skeleton"></div>
+      } @else if (alertsState() === 'empty') {
+        <div class="card empty-state" data-testid="alerts-empty">
+          <p>Aún no tienes alertas. Crea la primera arriba.</p>
+        </div>
+      } @else if (alertsState() === 'error') {
+        <div class="card error-state" data-testid="alerts-error">
+          <p class="error-msg">{{ alertsError() }}</p>
+          <button
+            class="btn btn--ghost"
+            type="button"
+            (click)="retryAlerts()"
+            data-testid="btn-retry-alerts"
+          >
+            Reintentar
+          </button>
+        </div>
+      } @else {
+        <div class="card">
+          <div class="table-wrapper">
+            <table class="data-table" data-testid="alerts-table">
+              <thead>
+                <tr>
+                  <th class="col-fit">Dirección</th>
+                  <th class="col-fit col-right">Umbral</th>
+                  <th>Estado</th>
+                  <th class="col-fit"><span class="visually-hidden">Acciones</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (a of alerts(); track a.id) {
                 <tr [class.row--error]="confirmingId() === a.id">
                   <td class="col-fit">
                     <span class="badge badge--neutral">{{ directionLabel(a.direction) }}</span>
@@ -115,7 +55,23 @@
                     >
                   </td>
                   <td class="actions-cell col-fit">
-                    @if (confirmingId() === a.id) {
+                    <button
+                      class="btn btn--ghost btn--sm"
+                      type="button"
+                      [attr.data-delete-id]="a.id"
+                      [attr.aria-label]="'Borrar la alerta de ' + (a.thresholdEurMwh | eurMwh)"
+                      [attr.aria-expanded]="confirmingId() === a.id"
+                      (click)="askDelete(a.id)"
+                      data-testid="btn-borrar"
+                    >
+                      Borrar
+                    </button>
+                  </td>
+                </tr>
+                @if (confirmingId() === a.id) {
+                  <!-- Confirmación en su propia fila: no depende del ancho de las columnas -->
+                  <tr class="row--error confirm-row">
+                    <td colspan="4">
                       <div
                         class="confirm"
                         role="group"
@@ -145,38 +101,90 @@
                           {{ deleting() ? 'Borrando…' : 'Borrar' }}
                         </button>
                       </div>
-                    } @else {
-                      <button
-                        class="btn btn--ghost btn--sm"
-                        type="button"
-                        [attr.data-delete-id]="a.id"
-                        [attr.aria-label]="'Borrar la alerta de ' + (a.thresholdEurMwh | eurMwh)"
-                        (click)="askDelete(a.id)"
-                        data-testid="btn-borrar"
-                      >
-                        Borrar
-                      </button>
-                    }
-                  </td>
-                </tr>
+                    </td>
+                  </tr>
+                }
               }
-            </tbody>
-          </table>
+              </tbody>
+            </table>
+          </div>
+          <app-paginator
+            [page]="alertsPagination().page"
+            [size]="alertsPagination().size"
+            [totalPages]="alertsPagination().totalPages"
+            [totalElements]="alertsPagination().totalElements"
+            [itemCount]="alerts().length"
+            singular="alerta"
+            plural="alertas"
+            (pageChange)="goToAlertsPage($event)"
+            (sizeChange)="changeAlertsSize($event)"
+          />
         </div>
-        <app-paginator
-          [page]="alertsPagination().page"
-          [size]="alertsPagination().size"
-          [totalPages]="alertsPagination().totalPages"
-          [totalElements]="alertsPagination().totalElements"
-          [itemCount]="alerts().length"
-          singular="alerta"
-          plural="alertas"
-          (pageChange)="goToAlertsPage($event)"
-          (sizeChange)="changeAlertsSize($event)"
-        />
+      }
+    </section>
+
+    <!-- Alta -->
+    <section class="card form-card alerts-form" aria-labelledby="new-alert-title" data-testid="new-alert">
+      <h2 id="new-alert-title" class="section-title">Nueva alerta</h2>
+      <form [formGroup]="form" (ngSubmit)="onCreate()" novalidate class="alert-form">
+        <div class="field field--threshold">
+          <label class="field__label" for="threshold">Umbral (€/MWh)</label>
+          <input
+            id="threshold"
+            type="number"
+            inputmode="decimal"
+            step="any"
+            class="input numeric"
+            formControlName="thresholdEurMwh"
+            [class.input--error]="
+              form.controls.thresholdEurMwh.invalid && form.controls.thresholdEurMwh.touched
+            "
+            [attr.aria-invalid]="
+              form.controls.thresholdEurMwh.invalid && form.controls.thresholdEurMwh.touched
+            "
+            aria-describedby="threshold-error"
+            data-testid="input-threshold"
+          />
+        </div>
+
+        <div class="field">
+          <label class="field__label" for="direction">Dirección</label>
+          <select
+            id="direction"
+            class="input select"
+            formControlName="direction"
+            data-testid="select-direction"
+          >
+            <option value="ABOVE">{{ directionLabel('ABOVE') }}</option>
+            <option value="BELOW">{{ directionLabel('BELOW') }}</option>
+          </select>
+        </div>
+
+        <button class="btn btn--primary" type="submit" [disabled]="saving()" data-testid="btn-crear">
+          {{ saving() ? 'Creando…' : 'Crear alerta' }}
+        </button>
+      </form>
+
+      <div id="threshold-error" aria-live="polite">
+        @if (form.controls.thresholdEurMwh.touched) {
+          @if (form.controls.thresholdEurMwh.errors?.['required']) {
+            <p class="field-error" data-testid="error-threshold">El umbral es obligatorio.</p>
+          } @else if (form.controls.thresholdEurMwh.errors?.['decimals']) {
+            <p class="field-error" data-testid="error-threshold">
+              Máximo 2 decimales y 8 dígitos enteros.
+            </p>
+          } @else if (form.controls.thresholdEurMwh.errors?.['serverError']) {
+            <p class="field-error" data-testid="error-threshold">
+              {{ form.controls.thresholdEurMwh.errors?.['serverError'] }}
+            </p>
+          }
+        }
+        @if (formError(); as msg) {
+          <p class="field-error" data-testid="form-error">{{ msg }}</p>
+        }
       </div>
-    }
-  </section>
+    </section>
+  </div>
 
   <!-- Historial de avisos -->
   <section
@@ -210,7 +218,7 @@
           <table class="data-table" data-testid="notifications-table">
             <thead>
               <tr>
-                <th>Hora</th>
+                <th class="col-fit">Hora</th>
                 <th class="col-right">Precio</th>
                 <th>Alerta</th>
               </tr>
@@ -218,7 +226,7 @@
             <tbody>
               @for (row of notificationRows(); track row.n.id) {
                 <tr>
-                  <td class="time-cell" data-testid="notification-hour">
+                  <td class="time-cell col-fit" data-testid="notification-hour">
                     {{ formatMadridDateTime(row.n.hour) }}
                   </td>
                   <td class="numeric col-right">{{ row.n.priceEurMwh | eurMwh }}</td>

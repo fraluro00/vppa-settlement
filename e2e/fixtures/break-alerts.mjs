@@ -87,7 +87,7 @@ async function shot(page, name, width) {
 }
 
 // 1. Peor caso a varios anchos y con zoom alto
-for (const [width, zoom] of [[1280, 1], [800, 1], [400, 1], [320, 1], [1280, 2]]) {
+for (const [width, zoom] of [[1280, 1], [900, 1], [800, 1], [400, 1], [320, 1], [1280, 2]]) {
   const { ctx, page } = await open({ width, zoom });
   console.log(`\n# peor caso w=${width}${zoom !== 1 ? ` zoom=${zoom}` : ''}`, JSON.stringify(await metrics(page)));
   console.log('  umbrales:', JSON.stringify(await page.locator('[data-testid="alerts-table"] tbody tr td.numeric').allInnerTexts()));
@@ -98,7 +98,7 @@ for (const [width, zoom] of [[1280, 1], [800, 1], [400, 1], [320, 1], [1280, 2]]
 }
 
 // 2. Confirmación de borrado: foco, Escape y anchos estrechos
-for (const width of [1280, 400, 320]) {
+for (const width of [1280, 900, 400, 320]) {
   const { ctx, page } = await open({ width });
   await page.getByTestId('btn-borrar').first().click();
   await page.waitForTimeout(200);
@@ -138,6 +138,19 @@ for (const width of [1280, 400, 320]) {
   await page.waitForTimeout(400);
   console.log('  tras Siguiente (avisos):', JSON.stringify(await page.locator('[data-testid="notifications-section"] .paginator-info').allInnerTexts()));
   await shot(page, 'grande', 1280);
+  // El alta (sticky) sigue a la vista cuando la lista es larga; en estrecho va primero y no se pega.
+  for (const width of [1280, 900]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.evaluate(() => window.scrollTo(0, 500));
+    await page.waitForTimeout(200);
+    const top = await page.getByTestId('new-alert').evaluate((el) => Math.round(el.getBoundingClientRect().top));
+    const order = await page.evaluate(() => {
+      const list = document.querySelector('[data-testid="alerts-section"]').getBoundingClientRect();
+      const form = document.querySelector('[data-testid="new-alert"]').getBoundingClientRect();
+      return form.top < list.top ? 'alta primero' : form.left > list.left ? 'alta a la derecha' : 'lista primero';
+    });
+    console.log(`  w=${width} scroll=500: alta top=${top}px (${order})`);
+  }
   await ctx.close();
 }
 for (const [name, opts] of [
