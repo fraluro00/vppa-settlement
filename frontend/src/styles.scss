@@ -225,6 +225,81 @@ body {
   overflow: hidden;
 }
 
+/* ── Paginador (app-paginator) ───────────────────────────── */
+.paginator {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-4);
+  border-top: 1px solid var(--color-rule);
+  flex-wrap: wrap;
+}
+
+.paginator-info {
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.paginator-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.paginator .paginator-size {
+  /* Más específico que .input/.select, que se declaran después. */
+  width: auto;
+  font-size: var(--text-sm);
+}
+
+.paginator-page {
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+  min-width: 3rem;
+  text-align: center;
+}
+
+/* ── Estados de tabla: vacío, error y carga ──────────────── */
+.empty-state,
+.error-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+  padding: var(--space-8);
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.error-msg {
+  color: var(--color-danger);
+}
+
+.table-skeleton {
+  min-height: 240px;
+  background: var(--color-rule);
+  animation: skeleton-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes skeleton-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.4;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .table-skeleton {
+    animation: none;
+  }
+}
+
 /* ── Tarjeta de liquidación ──────────────────────────────── */
 /* Sin border-left; estados por tinte de fondo + color de valor */
 .settlement-card {
@@ -312,6 +387,11 @@ body {
     opacity: 0.45;
     pointer-events: none;
   }
+}
+
+.btn--sm {
+  padding: var(--space-1) var(--space-3);
+  font-size: var(--text-sm);
 }
 
 /* ── Input / Select ──────────────────────────────────────── */

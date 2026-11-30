@@ -190,51 +190,17 @@
         </div>
       }
 
-      <!-- Paginador -->
-      <div class="paginator">
-        <span class="paginator-info">
-          Mostrando
-          {{ pagination().page * pagination().size + 1 }}–{{
-            pagination().page * pagination().size + settlements().length
-          }}
-          de {{ pagination().totalElements }}
-          {{ pagination().totalElements === 1 ? 'liquidación' : 'liquidaciones' }}
-        </span>
-        <div class="paginator-controls">
-          <select
-            class="input select paginator-size"
-            [value]="pagination().size"
-            (change)="changePageSize($event)"
-            aria-label="Liquidaciones por página"
-            data-testid="page-size"
-          >
-            <option value="10">10 / pág</option>
-            <option value="20">20 / pág</option>
-            <option value="50">50 / pág</option>
-          </select>
-          <button
-            class="btn btn--ghost btn--sm"
-            type="button"
-            [disabled]="pagination().page === 0"
-            (click)="goToPage(pagination().page - 1)"
-            data-testid="pagination-prev"
-          >
-            Anterior
-          </button>
-          <span class="paginator-page" data-testid="pagination-page"
-            >{{ pagination().page + 1 }} / {{ pagination().totalPages }}</span
-          >
-          <button
-            class="btn btn--ghost btn--sm"
-            type="button"
-            [disabled]="pagination().page >= pagination().totalPages - 1"
-            (click)="goToPage(pagination().page + 1)"
-            data-testid="pagination-next"
-          >
-            Siguiente
-          </button>
-        </div>
-      </div>
+      <app-paginator
+        [page]="pagination().page"
+        [size]="pagination().size"
+        [totalPages]="pagination().totalPages"
+        [totalElements]="pagination().totalElements"
+        [itemCount]="settlements().length"
+        singular="liquidación"
+        plural="liquidaciones"
+        (pageChange)="goToPage($event)"
+        (sizeChange)="changePageSize($event)"
+      />
     </div>
   }
 </div>

@@ -1,0 +1,36 @@
+<span class="paginator-info">
+  Mostrando {{ from() }}–{{ to() }} de {{ totalElements() }} {{ noun() }}
+</span>
+<div class="paginator-controls">
+  <select
+    class="input select paginator-size"
+    (change)="onSizeChange($event)"
+    [attr.aria-label]="sizeLabel()"
+    data-testid="page-size"
+  >
+    @for (s of sizes(); track s) {
+      <option [value]="s" [selected]="s === size()">{{ s }} / pág</option>
+    }
+  </select>
+  <button
+    class="btn btn--ghost btn--sm"
+    type="button"
+    [disabled]="page() === 0"
+    (click)="pageChange.emit(page() - 1)"
+    data-testid="pagination-prev"
+  >
+    Anterior
+  </button>
+  <span class="paginator-page" data-testid="pagination-page"
+    >{{ page() + 1 }} / {{ totalPages() }}</span
+  >
+  <button
+    class="btn btn--ghost btn--sm"
+    type="button"
+    [disabled]="page() >= totalPages() - 1"
+    (click)="pageChange.emit(page() + 1)"
+    data-testid="pagination-next"
+  >
+    Siguiente
+  </button>
+</div>

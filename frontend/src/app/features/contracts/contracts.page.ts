@@ -14,6 +14,7 @@ import { ToastService } from '../../core/toast/toast.service';
 import { problemDetail } from '../../core/auth/problem-detail';
 import { applyServerErrors } from '../../core/forms/server-errors';
 import { EurMwhPipe } from '../../core/pipes/eur-mwh.pipe';
+import { PaginatorComponent } from '../../core/pagination/paginator.component';
 import { MwPipe } from '../../core/pipes/mw.pipe';
 import { ContractsService } from './contracts.service';
 import { Contract, ContractPayload, PpaType, Technology } from './contracts.types';
@@ -64,7 +65,7 @@ export function formatVigencia(
 @Component({
   selector: 'app-contracts-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, EurMwhPipe, MwPipe, LucideSun, LucideWind],
+  imports: [ReactiveFormsModule, EurMwhPipe, MwPipe, PaginatorComponent, LucideSun, LucideWind],
   templateUrl: './contracts.page.html',
   styleUrl: './contracts.page.scss',
 })
@@ -178,8 +179,7 @@ export class ContractsPage {
     });
   }
 
-  protected changePageSize(event: Event): void {
-    const size = Number((event.target as HTMLSelectElement).value);
+  protected changePageSize(size: number): void {
     this.pagination.update((p) => ({ ...p, size }));
     this.load(0);
   }
