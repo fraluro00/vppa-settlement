@@ -119,17 +119,18 @@ describe('completeness', () => {
     });
   });
 
-  it('parcial muestra «n de m horas»', () => {
+  it('parcial cuando faltan horas por liquidar', () => {
     expect(completeness({ hoursSettled: 600, expectedHours: 744 })).toEqual({
       complete: false,
-      label: 'Parcial (600 de 744 horas)',
+      label: 'Parcial',
     });
   });
 
   it('parcial con 0 horas liquidadas', () => {
-    expect(completeness({ hoursSettled: 0, expectedHours: 744 }).label).toBe(
-      'Parcial (0 de 744 horas)',
-    );
+    expect(completeness({ hoursSettled: 0, expectedHours: 744 })).toEqual({
+      complete: false,
+      label: 'Parcial',
+    });
   });
 });
 
@@ -183,7 +184,9 @@ describe('SettlementsPage', () => {
     const badges = Array.from(el.querySelectorAll('[data-testid="completeness"]'));
     expect(badges[0].textContent?.trim()).toBe('Completa');
     expect(badges[0].classList.contains('badge--ok')).toBe(true);
-    expect(badges[1].textContent?.trim()).toBe('Parcial (600 de 744 horas)');
+    expect(badges[1].textContent?.trim()).toBe('Parcial');
+    // La columna Horas ya muestra n / m.
+    expect(el.querySelectorAll('tbody tr')[1].textContent).toContain('600 / 744');
     expect(badges[1].classList.contains('badge--partial')).toBe(true);
   });
 

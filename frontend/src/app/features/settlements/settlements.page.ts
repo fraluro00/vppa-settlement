@@ -25,7 +25,7 @@ export function completeness(s: Pick<Settlement, 'hoursSettled' | 'expectedHours
   const complete = s.hoursSettled >= s.expectedHours;
   return {
     complete,
-    label: complete ? 'Completa' : `Parcial (${s.hoursSettled} de ${s.expectedHours} horas)`,
+    label: complete ? 'Completa' : 'Parcial',
   };
 }
 
