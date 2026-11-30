@@ -78,6 +78,10 @@ async function metrics(page) {
       pageOverflowX: doc.scrollWidth > doc.clientWidth,
       tablesScroll: [...document.querySelectorAll('.table-wrapper')].map((w) => w.scrollWidth > w.clientWidth),
       outsideViewport: [...new Set(outside)].slice(0, 6),
+      // Celdas recortadas con ellipsis (layout fijo): cada una debe llevar su title.
+      truncated: [...document.querySelectorAll('.table--fixed td, .table--fixed th')]
+        .filter((el) => el.scrollWidth > el.clientWidth + 1)
+        .map((el) => ({ text: el.textContent.trim().slice(0, 28), title: Boolean(el.getAttribute('title')) })),
     };
   });
 }

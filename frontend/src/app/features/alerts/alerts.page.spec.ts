@@ -156,22 +156,63 @@ describe('AlertsPage', () => {
   beforeEach(() => TestBed.resetTestingModule());
 
   describe('disposición', () => {
-    it('en el DOM la lista va antes que el alta y el historial al final', async () => {
+    const before = (a: Element, b: Element) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+    it('en el DOM van la lista y el historial, en la misma columna, antes que el alta', async () => {
       const { q, section } = await setup();
-      const before = (a: Element, b: Element) =>
-        Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
-      expect(before(section('alerts-section'), q('new-alert')!)).toBe(true);
-      expect(before(q('new-alert')!, section('notifications-section'))).toBe(true);
+      const alerts = section('alerts-section');
+      const history = section('notifications-section');
+      expect(before(alerts, history)).toBe(true);
+      expect(before(history, q('new-alert')!)).toBe(true);
+      expect(alerts.parentElement).toBe(history.parentElement);
+      expect(alerts.parentElement!.classList.contains('alerts-main')).toBe(true);
     });
 
-    it('el historial ajusta Hora y Precio a su contenido y deja el resto a Alerta', async () => {
-      const { section } = await setup();
-      const headers = Array.from(section('notifications-section').querySelectorAll('thead th'));
-      expect(headers.map((th) => th.textContent?.trim())).toEqual(['Hora', 'Precio', 'Alerta']);
-      expect(headers.map((th) => th.classList.contains('col-fit'))).toEqual([true, true, false]);
+    it('Mis alertas reparte 4 columnas por igual con layout fijo', async () => {
+      const { q } = await setup();
+      const table = q('alerts-table')!;
+      expect(table.classList.contains('table--fixed')).toBe(true);
+      expect(table.classList.contains('cols-4')).toBe(true);
+      expect(Array.from(table.querySelectorAll('thead th')).map((th) => th.textContent?.trim())).toEqual(
+        ['Dirección', 'Umbral', 'Estado', 'Acciones'],
+      );
+    });
 
-      const cells = Array.from(section('notifications-section').querySelector('tbody tr')!.children);
-      expect(cells.map((td) => td.classList.contains('col-fit'))).toEqual([true, true, false]);
+    it('el historial reparte 3 columnas por igual con layout fijo', async () => {
+      const { q } = await setup();
+      const table = q('notifications-table')!;
+      expect(table.classList.contains('table--fixed')).toBe(true);
+      expect(table.classList.contains('cols-3')).toBe(true);
+      expect(Array.from(table.querySelectorAll('thead th')).map((th) => th.textContent?.trim())).toEqual(
+        ['Hora', 'Precio', 'Alerta'],
+      );
+    });
+
+    it('las cifras y su cabecera van alineadas a la derecha', async () => {
+      const { q } = await setup();
+      for (const [testId, column] of [['alerts-table', 1], ['notifications-table', 1]] as const) {
+        const table = q(testId)!;
+        expect(table.querySelectorAll('thead th')[column].classList.contains('col-right')).toBe(true);
+        for (const row of Array.from(table.querySelectorAll('tbody tr'))) {
+          expect(row.children[column].classList.contains('col-right')).toBe(true);
+        }
+      }
+    });
+
+    it('cada celda de datos lleva su title para leer el texto recortado', async () => {
+      const { q } = await setup();
+      const cells = (testId: string) =>
+        Array.from(q(testId)!.querySelectorAll('tbody tr:not(.confirm-row)')).flatMap((row) =>
+          Array.from(row.children).filter((td) => !td.classList.contains('actions-cell')),
+        );
+      for (const td of [...cells('alerts-table'), ...cells('notifications-table')]) {
+        expect(td.getAttribute('title')?.length, td.outerHTML).toBeGreaterThan(0);
+      }
+      const first = q('alerts-table')!.querySelector('tbody tr')!.children;
+      expect(first[0].getAttribute('title')).toBe('Por encima (≥)');
+      expect(first[1].getAttribute('title')).toBe('150,00 €/MWh');
+      expect(first[2].getAttribute('title')).toBe('Activa');
     });
 
     it('el título «Nueva alerta» va fuera de la tarjeta, como «Mis alertas»', async () => {
