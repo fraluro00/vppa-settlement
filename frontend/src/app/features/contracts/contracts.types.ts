@@ -1,3 +1,5 @@
+import { Page } from '../../core/api/page';
+
 export type PpaType = 'VIRTUAL' | 'PAY_AS_PRODUCED';
 export type Technology = 'SOLAR' | 'WIND';
 
@@ -12,13 +14,7 @@ export interface Contract {
   endDate: string | null;
 }
 
-export interface ContractPage {
-  content: Contract[];
-  page: number;
-  size: number;
-  totalElements: number;
-  totalPages: number;
-}
+export type ContractPage = Page<Contract>;
 
 export interface ContractPayload {
   counterparty: string;

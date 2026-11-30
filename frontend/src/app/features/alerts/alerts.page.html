@@ -1,0 +1,259 @@
+<div class="alerts-page page">
+  <div class="page-header">
+    <h1 class="page-title">Alertas</h1>
+  </div>
+
+  <!-- Lista e historial a la izquierda (~2/3) y alta a la derecha (~1/3); por debajo de 900 px se apila: alta, lista, historial -->
+  <div class="alerts-layout">
+    <div class="alerts-main">
+      <!-- Mis alertas -->
+      <section class="table-section alerts-list" aria-labelledby="alerts-title" data-testid="alerts-section">
+        <h2 id="alerts-title" class="section-title" tabindex="-1" #alertsHeading>Mis alertas</h2>
+
+        @if (alertsState() === 'loading') {
+          <div class="card skeleton table-skeleton"></div>
+        } @else if (alertsState() === 'empty') {
+          <div class="card empty-state" data-testid="alerts-empty">
+            <p>Aún no tienes alertas. Crea la primera arriba.</p>
+          </div>
+        } @else if (alertsState() === 'error') {
+          <div class="card error-state" data-testid="alerts-error">
+            <p class="error-msg">{{ alertsError() }}</p>
+            <button
+              class="btn btn--ghost"
+              type="button"
+              (click)="retryAlerts()"
+              data-testid="btn-retry-alerts"
+            >
+              Reintentar
+            </button>
+          </div>
+        } @else {
+          <div class="card">
+            <div class="table-wrapper">
+              <table class="data-table table--fixed cols-4" data-testid="alerts-table">
+                <thead>
+                  <tr>
+                    <th title="Dirección">Dirección</th>
+                    <th class="col-right" title="Umbral">Umbral</th>
+                    <th title="Estado">Estado</th>
+                    <th><span class="visually-hidden">Acciones</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (a of alerts(); track a.id) {
+                  <tr [class.row--error]="confirmingId() === a.id">
+                    <td [title]="directionLabel(a.direction)">
+                      <span class="badge badge--neutral">{{ directionLabel(a.direction) }}</span>
+                    </td>
+                    <td class="numeric col-right" [title]="a.thresholdEurMwh | eurMwh">{{ a.thresholdEurMwh | eurMwh }}</td>
+                    <td [title]="a.active ? 'Activa' : 'Inactiva'">
+                      <span
+                        class="badge"
+                        [class.badge--ok]="a.active"
+                        [class.badge--pending]="!a.active"
+                        >{{ a.active ? 'Activa' : 'Inactiva' }}</span
+                      >
+                    </td>
+                    <td class="actions-cell">
+                      <button
+                        class="btn btn--ghost btn--sm"
+                        type="button"
+                        [attr.data-delete-id]="a.id"
+                        [attr.aria-label]="'Borrar la alerta de ' + (a.thresholdEurMwh | eurMwh)"
+                        [attr.aria-expanded]="confirmingId() === a.id"
+                        (click)="askDelete(a.id)"
+                        data-testid="btn-borrar"
+                      >
+                        Borrar
+                      </button>
+                    </td>
+                  </tr>
+                  @if (confirmingId() === a.id) {
+                    <!-- Confirmación en su propia fila: no depende del ancho de las columnas -->
+                    <tr class="row--error confirm-row">
+                      <td colspan="4">
+                        <div
+                          class="confirm"
+                          role="group"
+                          aria-label="Confirmar borrado"
+                          (keydown.escape)="cancelDelete()"
+                        >
+                          <span id="confirm-text" class="confirm__text"
+                            >¿Borrar? También se borran sus avisos.</span
+                          >
+                          <button
+                            class="btn btn--ghost btn--sm"
+                            type="button"
+                            #cancelBtn
+                            aria-describedby="confirm-text"
+                            (click)="cancelDelete()"
+                            data-testid="btn-cancel-delete"
+                          >
+                            Cancelar
+                          </button>
+                          <button
+                            class="btn btn--danger btn--sm"
+                            type="button"
+                            [disabled]="deleting()"
+                            (click)="confirmDelete(a.id)"
+                            data-testid="btn-confirm-delete"
+                          >
+                            {{ deleting() ? 'Borrando…' : 'Borrar' }}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  }
+                }
+                </tbody>
+              </table>
+            </div>
+            <app-paginator
+              [page]="alertsPagination().page"
+              [size]="alertsPagination().size"
+              [totalPages]="alertsPagination().totalPages"
+              [totalElements]="alertsPagination().totalElements"
+              [itemCount]="alerts().length"
+              singular="alerta"
+              plural="alertas"
+              (pageChange)="goToAlertsPage($event)"
+              (sizeChange)="changeAlertsSize($event)"
+            />
+          </div>
+        }
+      </section>
+
+    <!-- Historial de avisos -->
+    <section
+      class="table-section"
+      aria-labelledby="notifications-title"
+      data-testid="notifications-section"
+    >
+      <h2 id="notifications-title" class="section-title">Historial de avisos</h2>
+
+      @if (notificationsState() === 'loading') {
+        <div class="card skeleton table-skeleton"></div>
+      } @else if (notificationsState() === 'empty') {
+        <div class="card empty-state" data-testid="notifications-empty">
+          <p>Todavía no se ha disparado ninguna alerta.</p>
+        </div>
+      } @else if (notificationsState() === 'error') {
+        <div class="card error-state" data-testid="notifications-error">
+          <p class="error-msg">{{ notificationsError() }}</p>
+          <button
+            class="btn btn--ghost"
+            type="button"
+            (click)="retryNotifications()"
+            data-testid="btn-retry-notifications"
+          >
+            Reintentar
+          </button>
+        </div>
+      } @else {
+        <div class="card">
+          <div class="table-wrapper">
+            <table class="data-table table--fixed cols-3" data-testid="notifications-table">
+              <thead>
+                <tr>
+                  <th title="Hora">Hora</th>
+                  <th class="col-right" title="Precio">Precio</th>
+                  <th title="Alerta">Alerta</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of notificationRows(); track row.n.id) {
+                  <tr>
+                    <td class="time-cell" [title]="formatMadridDateTime(row.n.hour)" data-testid="notification-hour">
+                      {{ formatMadridDateTime(row.n.hour) }}
+                    </td>
+                    <td class="numeric col-right" [title]="row.n.priceEurMwh | eurMwh">{{ row.n.priceEurMwh | eurMwh }}</td>
+                    <td class="alert-cell" [title]="row.alert" data-testid="notification-alert">
+                      {{ row.alert }}
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <app-paginator
+            [page]="notificationsPagination().page"
+            [size]="notificationsPagination().size"
+            [totalPages]="notificationsPagination().totalPages"
+            [totalElements]="notificationsPagination().totalElements"
+            [itemCount]="notifications().length"
+            singular="aviso"
+            plural="avisos"
+            (pageChange)="goToNotificationsPage($event)"
+            (sizeChange)="changeNotificationsSize($event)"
+          />
+        </div>
+      }
+    </section>
+    </div>
+
+    <!-- Alta -->
+    <section class="alerts-form" aria-labelledby="new-alert-title" data-testid="new-alert">
+      <h2 id="new-alert-title" class="section-title">Nueva alerta</h2>
+      <div class="card form-card">
+        <form [formGroup]="form" (ngSubmit)="onCreate()" novalidate class="alert-form">
+          <div class="field field--threshold">
+            <label class="field__label" for="threshold">Umbral (€/MWh)</label>
+            <input
+              id="threshold"
+              type="number"
+              inputmode="decimal"
+              step="any"
+              class="input numeric"
+              formControlName="thresholdEurMwh"
+              [class.input--error]="
+                form.controls.thresholdEurMwh.invalid && form.controls.thresholdEurMwh.touched
+              "
+              [attr.aria-invalid]="
+                form.controls.thresholdEurMwh.invalid && form.controls.thresholdEurMwh.touched
+              "
+              aria-describedby="threshold-error"
+              data-testid="input-threshold"
+            />
+          </div>
+
+          <div class="field">
+            <label class="field__label" for="direction">Dirección</label>
+            <select
+              id="direction"
+              class="input select"
+              formControlName="direction"
+              data-testid="select-direction"
+            >
+              <option value="ABOVE">{{ directionLabel('ABOVE') }}</option>
+              <option value="BELOW">{{ directionLabel('BELOW') }}</option>
+            </select>
+          </div>
+
+          <button class="btn btn--primary" type="submit" [disabled]="saving()" data-testid="btn-crear">
+            {{ saving() ? 'Creando…' : 'Crear alerta' }}
+          </button>
+        </form>
+
+        <div id="threshold-error" aria-live="polite">
+          @if (form.controls.thresholdEurMwh.touched) {
+            @if (form.controls.thresholdEurMwh.errors?.['required']) {
+              <p class="field-error" data-testid="error-threshold">El umbral es obligatorio.</p>
+            } @else if (form.controls.thresholdEurMwh.errors?.['decimals']) {
+              <p class="field-error" data-testid="error-threshold">
+                Máximo 2 decimales y 8 dígitos enteros.
+              </p>
+            } @else if (form.controls.thresholdEurMwh.errors?.['serverError']) {
+              <p class="field-error" data-testid="error-threshold">
+                {{ form.controls.thresholdEurMwh.errors?.['serverError'] }}
+              </p>
+            }
+          }
+          @if (formError(); as msg) {
+            <p class="field-error" data-testid="form-error">{{ msg }}</p>
+          }
+        </div>
+      </div>
+    </section>
+  </div>
+</div>

@@ -19,4 +19,5 @@ paths:
 - `emil-design-eng` para el pulido de interacciones (hover, press, foco, toasts, popovers).
 - `animate` antes de añadir movimiento; `review-animations` y `animation-performance` para revisarlo.
 - `break-ui` sobre cada tabla y formulario con datos extremos antes de cerrar la tarea.
+- Los fixtures de break-ui simulan todas las escrituras (POST, PUT, DELETE); nunca tocan la base de datos real.
 - `design-taste-frontend` solo para una landing; el panel es una herramienta interna de datos: nada de fotos de stock, shaders ni efectos de marketing.

@@ -28,19 +28,9 @@
   margin-bottom: var(--space-6);
 }
 
+/* El .field compartido (styles.scss) más el espacio entre campos del formulario. */
 .field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
   margin-bottom: var(--space-4);
-}
-
-.field__label {
-  font-size: var(--text-xs);
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--color-text-secondary);
 }
 
 .login-error {

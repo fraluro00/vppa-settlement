@@ -10,15 +10,15 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { AuthService } from '../../core/auth/auth.service';
 import { ToastService } from '../../core/toast/toast.service';
 import { problemDetail } from '../../core/auth/problem-detail';
-import { PricesService } from './prices.service';
-import { EurMwhPipe } from '../../core/pipes/eur-mwh.pipe';
-import { PriceChartComponent } from './price-chart.component';
 import {
-  computeSummary,
   formatMadridDate,
   formatMadridHour,
   formatMadridHourDate,
-} from './price-math';
+} from '../../core/format/madrid-date-time';
+import { PricesService } from './prices.service';
+import { EurMwhPipe } from '../../core/pipes/eur-mwh.pipe';
+import { PriceChartComponent } from './price-chart.component';
+import { computeSummary } from './price-math';
 import { HourlyPrice } from './prices.types';
 
 function toDateString(d: Date): string {

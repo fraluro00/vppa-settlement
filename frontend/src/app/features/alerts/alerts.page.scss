@@ -1,0 +1,152 @@
+.alerts-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.section-title {
+  font-size: var(--text-base);
+  font-weight: 600;
+  color: var(--color-text);
+  margin: 0 0 var(--space-3);
+
+  &:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+}
+
+.table-section {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* ── Disposición: lista e historial a la izquierda (~2/3) y alta a la derecha (~1/3) ─ */
+.alerts-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+}
+
+.alerts-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+/* Título + tarjeta del alta; sigue visible aunque la lista crezca. */
+.alerts-form {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  position: sticky;
+  top: var(--space-4);
+}
+
+/* Por debajo de ~900 px se apila todo: alta, lista e historial. */
+@media (width < 56.25rem) {
+  .alerts-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .alerts-form {
+    order: -1;
+    position: static;
+  }
+}
+
+/* ── Alta ──────────────────────────────────────────── */
+.form-card {
+  padding: var(--space-4) var(--space-5);
+}
+
+.alert-form {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-3);
+
+  .btn {
+    justify-content: center;
+  }
+}
+
+/* ── Tablas ────────────────────────────────────────── */
+.table-wrapper {
+  overflow-x: auto;
+  /* Contiene al texto oculto (position: absolute) de las cabeceras, que si no escapa del scroll. */
+  position: relative;
+}
+
+/* Columnas repartidas por igual; el texto largo se recorta con ellipsis (cada celda lleva su title). */
+.table--fixed {
+  table-layout: fixed;
+  width: 100%;
+
+  th,
+  td {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .badge {
+    display: inline-block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: middle;
+  }
+}
+
+/* La acción no lleva ellipsis: el botón se ve entero o no se ve. */
+.table--fixed .actions-cell {
+  text-overflow: clip;
+}
+
+/* En estrecho, menos relleno lateral para que quepa algo más de cada celda. */
+@media (width < 40rem) {
+  .table--fixed th,
+  .table--fixed td {
+    padding-inline: var(--space-2);
+  }
+}
+
+.cols-4 th {
+  width: 25%;
+}
+
+.cols-3 th {
+  width: calc(100% / 3);
+}
+
+.actions-cell {
+  text-align: right;
+}
+
+/* La fila de confirmación abarca toda la tabla y no recorta su contenido. */
+.table--fixed .confirm-row td {
+  overflow: visible;
+  white-space: normal;
+}
+
+/* Confirmación de borrado inline: fila propia bajo la alerta, tintada como ella (row--error).
+   Pegada al borde izquierdo del scroll para que se vea entera aunque la tabla sea más ancha. */
+.confirm {
+  position: sticky;
+  left: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  width: max-content;
+  max-width: min(100%, calc(100vw - 4rem));
+}
+
+.confirm__text {
+  font-size: var(--text-sm);
+  color: var(--color-text);
+}

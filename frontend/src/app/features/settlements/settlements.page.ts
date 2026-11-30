@@ -3,6 +3,8 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { AuthService } from '../../core/auth/auth.service';
 import { problemDetail } from '../../core/auth/problem-detail';
 import { EurPipe } from '../../core/pipes/eur.pipe';
+import { MAX_PAGE_SIZE } from '../../core/pagination/page-limits';
+import { PaginatorComponent } from '../../core/pagination/paginator.component';
 import { MwhPipe } from '../../core/pipes/mwh.pipe';
 import { ContractsService } from '../contracts/contracts.service';
 import { Contract } from '../contracts/contracts.types';
@@ -10,9 +12,6 @@ import { SettlementsService } from './settlements.service';
 import { RunResult, Settlement } from './settlements.types';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
-
-/** Tamaño de página al cargar el selector de contratos; el backend lo limita a PageQuery.MAX_SIZE (100). */
-const CONTRACT_SELECTOR_SIZE = 100;
 
 const MONTH_FMT = new Intl.DateTimeFormat('es-ES', { month: 'long' });
 
@@ -70,7 +69,7 @@ type PageState = 'loading' | 'idle' | 'empty' | 'no-contracts' | 'error';
 @Component({
   selector: 'app-settlements-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [EurPipe, MwhPipe],
+  imports: [EurPipe, MwhPipe, PaginatorComponent],
   templateUrl: './settlements.page.html',
   styleUrl: './settlements.page.scss',
 })
@@ -115,8 +114,7 @@ export class SettlementsPage {
     this.load(0);
   }
 
-  protected changePageSize(event: Event): void {
-    const size = Number((event.target as HTMLSelectElement).value);
+  protected changePageSize(size: number): void {
     this.pagination.update((p) => ({ ...p, size }));
     this.load(0);
   }
@@ -184,7 +182,7 @@ export class SettlementsPage {
 
   private loadContracts(): void {
     this.state.set('loading');
-    this.contractsSvc.list(0, CONTRACT_SELECTOR_SIZE).subscribe({
+    this.contractsSvc.list(0, MAX_PAGE_SIZE).subscribe({
       next: (data) => {
         this.contracts.set(data.content);
         const first = data.content[0];
