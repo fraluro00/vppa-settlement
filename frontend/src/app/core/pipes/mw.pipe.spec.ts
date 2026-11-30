@@ -8,6 +8,10 @@ describe('MwPipe', () => {
     expect(pipe.transform(169.48)).toBe('169,48 MW');
   });
 
+  it('agrupa miles también en 4 cifras', () => {
+    expect(pipe.transform(1234.5)).toBe('1.234,50 MW');
+  });
+
   it('devuelve "—" para null', () => {
     expect(pipe.transform(null)).toBe('—');
   });

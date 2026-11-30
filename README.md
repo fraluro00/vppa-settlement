@@ -37,5 +37,8 @@ cd e2e && npm install && npx playwright install chromium && npx playwright test
 - `docs/adr/` · decisiones de arquitectura.
 - `.claude/` · reglas, comandos, skill, agentes y hook para Claude Code (ver `CLAUDE.md`).
 
+## Limitaciones conocidas
+- El selector de contratos de la pantalla de liquidaciones carga solo los 100 primeros (tope de página del backend); a partir de ahí, el resto no aparece.
+
 ## Despliegue de la demo
 Ver `docs/adr/0002-hosting-gratuito.md` y la skill `/desplegar-demo` de Claude Code.

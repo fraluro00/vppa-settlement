@@ -2,7 +2,6 @@ import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/cor
 import {
   AbstractControl,
   FormBuilder,
-  FormGroup,
   ReactiveFormsModule,
   ValidationErrors,
   ValidatorFn,
@@ -13,6 +12,7 @@ import { LucideSun, LucideWind } from '@lucide/angular';
 import { AuthService } from '../../core/auth/auth.service';
 import { ToastService } from '../../core/toast/toast.service';
 import { problemDetail } from '../../core/auth/problem-detail';
+import { applyServerErrors } from '../../core/forms/server-errors';
 import { EurMwhPipe } from '../../core/pipes/eur-mwh.pipe';
 import { MwPipe } from '../../core/pipes/mw.pipe';
 import { ContractsService } from './contracts.service';
@@ -57,23 +57,6 @@ export function formatVigencia(
   return endDate
     ? { primary: `${start} – ${isoToDisplay(endDate)}`, secondary: null }
     : { primary: start, secondary: 'sin vencimiento' };
-}
-
-/** Maps spring @Valid field errors to form controls; returns unmapped message or null. */
-function applyServerErrors(form: FormGroup, err: HttpErrorResponse): string | null {
-  const violations = err.error?.errors as { field?: string; message?: string }[] | null;
-  if (Array.isArray(violations)) {
-    const unmatched: string[] = [];
-    for (const v of violations) {
-      if (v.field && form.contains(v.field)) {
-        form.get(v.field)!.setErrors({ serverError: v.message ?? 'Valor inválido' });
-      } else if (v.message) {
-        unmatched.push(v.message);
-      }
-    }
-    return unmatched.join('; ') || null;
-  }
-  return problemDetail(err);
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
