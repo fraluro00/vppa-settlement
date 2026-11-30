@@ -164,11 +164,23 @@ describe('AlertsPage', () => {
       expect(before(q('new-alert')!, section('notifications-section'))).toBe(true);
     });
 
-    it('el historial ajusta la columna Hora a su contenido', async () => {
+    it('el historial ajusta Hora y Precio a su contenido y deja el resto a Alerta', async () => {
       const { section } = await setup();
-      const hour = section('notifications-section').querySelector('thead th')!;
-      expect(hour.textContent?.trim()).toBe('Hora');
-      expect(hour.classList.contains('col-fit')).toBe(true);
+      const headers = Array.from(section('notifications-section').querySelectorAll('thead th'));
+      expect(headers.map((th) => th.textContent?.trim())).toEqual(['Hora', 'Precio', 'Alerta']);
+      expect(headers.map((th) => th.classList.contains('col-fit'))).toEqual([true, true, false]);
+
+      const cells = Array.from(section('notifications-section').querySelector('tbody tr')!.children);
+      expect(cells.map((td) => td.classList.contains('col-fit'))).toEqual([true, true, false]);
+    });
+
+    it('el título «Nueva alerta» va fuera de la tarjeta, como «Mis alertas»', async () => {
+      const { q, section } = await setup();
+      const title = q('new-alert')!.querySelector('h2')!;
+      expect(title.textContent?.trim()).toBe('Nueva alerta');
+      expect(title.closest('.card')).toBeNull();
+      expect(section('alerts-section').querySelector('h2')!.closest('.card')).toBeNull();
+      expect(q('new-alert')!.querySelector('.card form')).not.toBeNull();
     });
   });
 

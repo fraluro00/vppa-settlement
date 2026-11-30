@@ -124,64 +124,66 @@
     </section>
 
     <!-- Alta -->
-    <section class="card form-card alerts-form" aria-labelledby="new-alert-title" data-testid="new-alert">
+    <section class="alerts-form" aria-labelledby="new-alert-title" data-testid="new-alert">
       <h2 id="new-alert-title" class="section-title">Nueva alerta</h2>
-      <form [formGroup]="form" (ngSubmit)="onCreate()" novalidate class="alert-form">
-        <div class="field field--threshold">
-          <label class="field__label" for="threshold">Umbral (€/MWh)</label>
-          <input
-            id="threshold"
-            type="number"
-            inputmode="decimal"
-            step="any"
-            class="input numeric"
-            formControlName="thresholdEurMwh"
-            [class.input--error]="
-              form.controls.thresholdEurMwh.invalid && form.controls.thresholdEurMwh.touched
-            "
-            [attr.aria-invalid]="
-              form.controls.thresholdEurMwh.invalid && form.controls.thresholdEurMwh.touched
-            "
-            aria-describedby="threshold-error"
-            data-testid="input-threshold"
-          />
-        </div>
+      <div class="card form-card">
+        <form [formGroup]="form" (ngSubmit)="onCreate()" novalidate class="alert-form">
+          <div class="field field--threshold">
+            <label class="field__label" for="threshold">Umbral (€/MWh)</label>
+            <input
+              id="threshold"
+              type="number"
+              inputmode="decimal"
+              step="any"
+              class="input numeric"
+              formControlName="thresholdEurMwh"
+              [class.input--error]="
+                form.controls.thresholdEurMwh.invalid && form.controls.thresholdEurMwh.touched
+              "
+              [attr.aria-invalid]="
+                form.controls.thresholdEurMwh.invalid && form.controls.thresholdEurMwh.touched
+              "
+              aria-describedby="threshold-error"
+              data-testid="input-threshold"
+            />
+          </div>
 
-        <div class="field">
-          <label class="field__label" for="direction">Dirección</label>
-          <select
-            id="direction"
-            class="input select"
-            formControlName="direction"
-            data-testid="select-direction"
-          >
-            <option value="ABOVE">{{ directionLabel('ABOVE') }}</option>
-            <option value="BELOW">{{ directionLabel('BELOW') }}</option>
-          </select>
-        </div>
+          <div class="field">
+            <label class="field__label" for="direction">Dirección</label>
+            <select
+              id="direction"
+              class="input select"
+              formControlName="direction"
+              data-testid="select-direction"
+            >
+              <option value="ABOVE">{{ directionLabel('ABOVE') }}</option>
+              <option value="BELOW">{{ directionLabel('BELOW') }}</option>
+            </select>
+          </div>
 
-        <button class="btn btn--primary" type="submit" [disabled]="saving()" data-testid="btn-crear">
-          {{ saving() ? 'Creando…' : 'Crear alerta' }}
-        </button>
-      </form>
+          <button class="btn btn--primary" type="submit" [disabled]="saving()" data-testid="btn-crear">
+            {{ saving() ? 'Creando…' : 'Crear alerta' }}
+          </button>
+        </form>
 
-      <div id="threshold-error" aria-live="polite">
-        @if (form.controls.thresholdEurMwh.touched) {
-          @if (form.controls.thresholdEurMwh.errors?.['required']) {
-            <p class="field-error" data-testid="error-threshold">El umbral es obligatorio.</p>
-          } @else if (form.controls.thresholdEurMwh.errors?.['decimals']) {
-            <p class="field-error" data-testid="error-threshold">
-              Máximo 2 decimales y 8 dígitos enteros.
-            </p>
-          } @else if (form.controls.thresholdEurMwh.errors?.['serverError']) {
-            <p class="field-error" data-testid="error-threshold">
-              {{ form.controls.thresholdEurMwh.errors?.['serverError'] }}
-            </p>
+        <div id="threshold-error" aria-live="polite">
+          @if (form.controls.thresholdEurMwh.touched) {
+            @if (form.controls.thresholdEurMwh.errors?.['required']) {
+              <p class="field-error" data-testid="error-threshold">El umbral es obligatorio.</p>
+            } @else if (form.controls.thresholdEurMwh.errors?.['decimals']) {
+              <p class="field-error" data-testid="error-threshold">
+                Máximo 2 decimales y 8 dígitos enteros.
+              </p>
+            } @else if (form.controls.thresholdEurMwh.errors?.['serverError']) {
+              <p class="field-error" data-testid="error-threshold">
+                {{ form.controls.thresholdEurMwh.errors?.['serverError'] }}
+              </p>
+            }
           }
-        }
-        @if (formError(); as msg) {
-          <p class="field-error" data-testid="form-error">{{ msg }}</p>
-        }
+          @if (formError(); as msg) {
+            <p class="field-error" data-testid="form-error">{{ msg }}</p>
+          }
+        </div>
       </div>
     </section>
   </div>
@@ -219,7 +221,7 @@
             <thead>
               <tr>
                 <th class="col-fit">Hora</th>
-                <th class="col-right">Precio</th>
+                <th class="col-fit col-right">Precio</th>
                 <th>Alerta</th>
               </tr>
             </thead>
@@ -229,7 +231,7 @@
                   <td class="time-cell col-fit" data-testid="notification-hour">
                     {{ formatMadridDateTime(row.n.hour) }}
                   </td>
-                  <td class="numeric col-right">{{ row.n.priceEurMwh | eurMwh }}</td>
+                  <td class="numeric col-right col-fit">{{ row.n.priceEurMwh | eurMwh }}</td>
                   <td class="alert-cell" [title]="row.alert" data-testid="notification-alert">
                     {{ row.alert }}
                   </td>

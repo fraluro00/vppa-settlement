@@ -30,8 +30,11 @@
   align-items: start;
 }
 
-/* El alta sigue visible aunque la lista crezca. */
+/* Título + tarjeta del alta; sigue visible aunque la lista crezca. */
 .alerts-form {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
   position: sticky;
   top: var(--space-4);
 }
