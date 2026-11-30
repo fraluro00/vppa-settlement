@@ -1,7 +1,8 @@
 .topbar {
   display: flex;
   align-items: center;
-  height: 44px;
+  flex-wrap: wrap;
+  min-height: 44px;
   background: var(--color-header);
   padding: 0 var(--space-6);
   gap: var(--space-6);
@@ -100,4 +101,40 @@
 
 .content {
   min-height: calc(100vh - 44px);
+}
+
+/* Ancho estrecho (móvil o zoom alto): marca y usuario en la primera fila, navegación en la segunda. */
+@media (max-width: 60rem) {
+  .topbar {
+    padding: var(--space-2) var(--space-4) 0;
+    gap: var(--space-2) var(--space-4);
+  }
+
+  .topbar-nav {
+    order: 3;
+    flex: 1 0 100%;
+    margin: 0 calc(-1 * var(--space-4));
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+    overflow-x: auto;
+
+    a {
+      flex: 1 1 auto;
+      text-align: center;
+      padding: 0 var(--space-2);
+      font-size: var(--text-sm);
+      white-space: nowrap;
+    }
+  }
+}
+
+/* Solo icono en el botón de salir; el texto sigue disponible para lectores de pantalla. */
+@media (max-width: 30rem) {
+  .btn-logout span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
