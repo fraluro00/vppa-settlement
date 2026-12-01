@@ -31,7 +31,20 @@ public class NotificationStreamController {
                 .map(GrantedAuthority::getAuthority)
                 .collect(Collectors.toUnmodifiableSet());
         register(auth.getName(), authorities, emitter);
+        sendConnected(emitter);
         return emitter;
+    }
+
+    /**
+     * Comentario inicial («: connected»): obliga a enviar ya las cabeceras. Sin él, Spring no responde
+     * hasta la primera escritura (hasta 20 s, el primer latido) y el cliente no sabría que está conectado.
+     */
+    private void sendConnected(SseEmitter emitter) {
+        try {
+            emitter.send(SseEmitter.event().comment(" connected"));
+        } catch (IOException | IllegalStateException e) {
+            // Si el cliente ya se ha ido, el emitter se limpia por sus callbacks.
+        }
     }
 
     void register(String username, Set<String> authorities, SseEmitter emitter) {

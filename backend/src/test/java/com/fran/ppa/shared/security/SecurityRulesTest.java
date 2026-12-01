@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -151,7 +152,9 @@ class SecurityRulesTest {
         mvc.perform(get("/api/v1/notifications/stream")
                         .header("Authorization", "Bearer " + tokenFirmado("viewer", "VIEWER"))
                         .accept(MediaType.TEXT_EVENT_STREAM))
-                .andExpect(request().asyncStarted());
+                .andExpect(request().asyncStarted())
+                // El comentario inicial hace que las cabeceras y el primer byte salgan al instante.
+                .andExpect(content().string(": connected\n\n"));
     }
 
     @Test
