@@ -5,7 +5,6 @@ import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
 import org.springframework.http.MediaType;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -73,11 +72,10 @@ public class NotificationStreamController {
     }
 
     /**
-     * Latido: un comentario SSE («: ping») cada ~20 s. Los clientes lo ignoran, pero evita que
-     * proxies como Render cierren por inactividad un stream sin eventos y permite detectar antes
-     * las conexiones muertas.
+     * Manda un comentario SSE («: ping») a todos los suscriptores. Lo invoca {@link SseHeartbeat} cada
+     * ~20 s: los clientes lo ignoran, pero evita que proxies como Render cierren por inactividad un stream
+     * sin eventos y permite detectar antes las conexiones muertas.
      */
-    @Scheduled(fixedDelayString = "${app.sse.heartbeat-interval:PT20S}")
     public void heartbeat() {
         for (var sub : subscribers) {
             try {

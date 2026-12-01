@@ -1,6 +1,5 @@
 import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
-import { Router } from '@angular/router';
 import { catchError, throwError } from 'rxjs';
 import { API_URL } from '../api/api.config';
 import { ToastService } from '../toast/toast.service';
@@ -11,7 +10,6 @@ const LOGIN_PATH = '/auth/login';
 
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const auth = inject(AuthService);
-  const router = inject(Router);
   const toast = inject(ToastService);
 
   const isApi = req.url.startsWith(API_URL);
@@ -26,8 +24,8 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
     catchError((err: unknown) => {
       if (err instanceof HttpErrorResponse && isApi) {
         if (err.status === 401 && !isLogin) {
-          auth.logout();
-          router.navigate(['/login']);
+          // Sesión caducada o rechazada: App avisa y lleva al login al reaccionar a sessionExpired.
+          auth.expireSession();
         } else if (err.status === 403) {
           toast.error(problemDetail(err) ?? 'Sin permisos para realizar esta acción');
         } else if (err.status >= 500) {

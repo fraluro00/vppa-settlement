@@ -1,9 +1,14 @@
+import { ApplicationInitStatus } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastService } from '../toast/toast.service';
 import { AlertTriggeredEvent, SettlementEvent, StreamEvent } from './notification-events';
-import { GROUP_WINDOW_MS, LiveNotificationsService } from './live-notifications.service';
+import {
+  GROUP_WINDOW_MS,
+  LiveNotificationsService,
+  provideLiveNotifications,
+} from './live-notifications.service';
 import { NotificationStreamService } from './notification-stream.service';
 
 const alert = (peakPrice: number, direction: 'ABOVE' | 'BELOW' = 'ABOVE'): StreamEvent => ({
@@ -138,6 +143,51 @@ describe('LiveNotificationsService', () => {
     events.next(alert(100));
     TestBed.resetTestingModule();
     vi.advanceTimersByTime(GROUP_WINDOW_MS * 2);
+    expect(toast.warning).not.toHaveBeenCalled();
+  });
+});
+
+describe('provideLiveNotifications', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    vi.useRealTimers();
+  });
+
+  it('arranca el servicio al iniciar la app, sin que nadie lo inyecte', async () => {
+    const events = new Subject<StreamEvent>();
+    const toast = { warning: vi.fn(), info: vi.fn() };
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        provideLiveNotifications(),
+        { provide: NotificationStreamService, useValue: { events$: events.asObservable() } },
+        { provide: ToastService, useValue: toast },
+      ],
+    });
+    await TestBed.inject(ApplicationInitStatus).donePromise;
+
+    events.next(alert(282.34));
+    vi.advanceTimersByTime(GROUP_WINDOW_MS);
+
+    expect(toast.warning).toHaveBeenCalledWith('1 alerta disparada · pico 282,34 €/MWh');
+  });
+
+  it('sin el proveedor no se muestra ningún toast (comprueba que el test mide algo)', async () => {
+    const events = new Subject<StreamEvent>();
+    const toast = { warning: vi.fn(), info: vi.fn() };
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: NotificationStreamService, useValue: { events$: events.asObservable() } },
+        { provide: ToastService, useValue: toast },
+      ],
+    });
+    await TestBed.inject(ApplicationInitStatus).donePromise;
+
+    events.next(alert(282.34));
+    vi.advanceTimersByTime(GROUP_WINDOW_MS);
+
     expect(toast.warning).not.toHaveBeenCalled();
   });
 });

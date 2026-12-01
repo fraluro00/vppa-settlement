@@ -1,4 +1,10 @@
-import { DestroyRef, inject, Injectable } from '@angular/core';
+import {
+  DestroyRef,
+  EnvironmentProviders,
+  inject,
+  Injectable,
+  provideAppInitializer,
+} from '@angular/core';
 import { EurMwhPipe } from '../pipes/eur-mwh.pipe';
 import { ToastService } from '../toast/toast.service';
 import { AlertTriggeredEvent, SettlementEvent } from './notification-events';
@@ -60,4 +66,11 @@ export class LiveNotificationsService {
     if (n === 0) return;
     this.toast.info(`${n} ${n === 1 ? 'contrato liquidado' : 'contratos liquidados'}`);
   }
+}
+
+/** Instancia LiveNotificationsService al arrancar la app para que empiece a convertir los avisos en toasts. */
+export function provideLiveNotifications(): EnvironmentProviders {
+  return provideAppInitializer(() => {
+    inject(LiveNotificationsService);
+  });
 }

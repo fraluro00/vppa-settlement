@@ -13,7 +13,6 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 class NotificationStreamControllerTest {
@@ -123,12 +122,6 @@ class NotificationStreamControllerTest {
     @Test
     void latidoSinSuscriptoresNoHaceNada() {
         new NotificationStreamController().heartbeat();
-    }
-
-    @Test
-    void latidoSeProgramaCada20SegundosPorDefectoYEsConfigurable() throws NoSuchMethodException {
-        var scheduled = NotificationStreamController.class.getMethod("heartbeat").getAnnotation(Scheduled.class);
-        assertThat(scheduled.fixedDelayString()).isEqualTo("${app.sse.heartbeat-interval:PT20S}");
     }
 
     /** Lo que realmente viaja por el cable para un evento: la concatenación de sus fragmentos. */

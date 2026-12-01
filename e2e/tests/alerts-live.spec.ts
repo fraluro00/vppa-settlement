@@ -117,14 +117,14 @@ test.describe('stream de avisos', () => {
 
       // Los avisos de ESTA alerta (por su id): las 18:00 y las 19:00 de la curva, y solo esas.
       const received = await notificationsOf(request, token, mine.id);
-      expect(
-        received
-          .map((n) => [Date.parse(n.hour), n.priceEurMwh, n.direction])
-          .sort((a, b) => Number(a[0]) - Number(b[0])),
-      ).toEqual([
-        [Date.parse('2025-01-15T18:00:00+01:00'), 282.34, 'ABOVE'],
-        [Date.parse('2025-01-15T19:00:00+01:00'), 261.88, 'ABOVE'],
+      const byHour = received
+        .map((n) => ({ hour: Date.parse(n.hour), price: n.priceEurMwh }))
+        .sort((a, b) => a.hour - b.hour);
+      expect(byHour).toEqual([
+        { hour: Date.parse('2025-01-15T18:00:00+01:00'), price: 282.34 },
+        { hour: Date.parse('2025-01-15T19:00:00+01:00'), price: 261.88 },
       ]);
+      expect(received.every((n) => n.direction === 'ABOVE')).toBe(true);
 
       // El historial se actualiza solo, sin recargar: su total crece en, al menos, los 2 avisos de esta alerta.
       await expect

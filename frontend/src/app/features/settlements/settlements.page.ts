@@ -112,14 +112,21 @@ export class SettlementsPage {
   constructor() {
     this.loadContracts();
 
+    const stream = inject(NotificationStreamService);
+
     // Liquidación calculada en segundo plano (llega solo a ADMIN): si es del contrato abierto, se
     // refresca la página actual sin sustituir la tabla por el esqueleto.
-    inject(NotificationStreamService)
-      .events$.pipe(
+    stream.events$
+      .pipe(
         filter((e) => e.type === 'settlement' && e.payload.contractId === this.selectedContractId()),
         debounceTime(LIVE_REFRESH_DEBOUNCE_MS),
         takeUntilDestroyed(),
       )
+      .subscribe(() => this.load(this.pagination().page, true));
+
+    // Tras una caída del stream pudo perderse alguna liquidación: se recarga en silencio la página actual.
+    stream.reconnected$
+      .pipe(takeUntilDestroyed())
       .subscribe(() => this.load(this.pagination().page, true));
   }
 

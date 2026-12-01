@@ -88,6 +88,7 @@ async function setup(
   };
 
   const events = new Subject<StreamEvent>();
+  const reconnected = new Subject<void>();
 
   TestBed.resetTestingModule();
   await TestBed.configureTestingModule({
@@ -98,7 +99,10 @@ async function setup(
       { provide: AuthService, useValue: makeAuth(isAdmin) },
       { provide: ContractsService, useValue: contractsSvc },
       { provide: SettlementsService, useValue: svc },
-      { provide: NotificationStreamService, useValue: { events$: events.asObservable() } },
+      {
+        provide: NotificationStreamService,
+        useValue: { events$: events.asObservable(), reconnected$: reconnected.asObservable() },
+      },
     ],
   }).compileComponents();
 
@@ -106,7 +110,14 @@ async function setup(
   fixture.detectChanges();
   await fixture.whenStable();
   fixture.detectChanges();
-  return { fixture, el: fixture.nativeElement as HTMLElement, svc, contractsSvc, events };
+  return {
+    fixture,
+    el: fixture.nativeElement as HTMLElement,
+    svc,
+    contractsSvc,
+    events,
+    reconnected,
+  };
 }
 
 const q = (el: HTMLElement, id: string) => el.querySelector(`[data-testid="${id}"]`);
@@ -548,6 +559,47 @@ describe('SettlementsPage', () => {
       });
       await vi.advanceTimersByTimeAsync(LIVE_REFRESH_DEBOUNCE_MS);
       expect(svc.list).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('reconexión del stream', () => {
+    it('al reconectar recarga la página actual sin esqueleto', async () => {
+      const pending = new Subject<SettlementPage>();
+      const list = vi.fn().mockReturnValueOnce(of(settlementPage(POSITIVE))).mockReturnValue(pending);
+      const { reconnected, svc, el, fixture } = await setup({ list });
+      expect(svc.list).toHaveBeenCalledTimes(1);
+
+      reconnected.next();
+      fixture.detectChanges();
+
+      expect(svc.list).toHaveBeenCalledTimes(2);
+      expect(svc.list).toHaveBeenLastCalledWith('c1', 0, 20);
+      expect(q(el, 'settlement-table')).not.toBeNull();
+
+      pending.next(settlementPage(NEGATIVE, POSITIVE));
+      fixture.detectChanges();
+      expect(q(el, 'settlement-table')!.querySelectorAll('tbody tr')).toHaveLength(2);
+    });
+
+    it('recarga la página que el usuario está leyendo', async () => {
+      const list = vi.fn((_id: string, p: number, size: number) =>
+        of({ content: [POSITIVE], page: p, size, totalElements: 45, totalPages: 3 }),
+      );
+      const { reconnected, svc, el, fixture } = await setup({ list });
+      (q(el, 'pagination-next') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      expect(svc.list).toHaveBeenLastCalledWith('c1', 1, 20);
+
+      reconnected.next();
+
+      expect(svc.list).toHaveBeenCalledTimes(3);
+      expect(svc.list).toHaveBeenLastCalledWith('c1', 1, 20);
+    });
+
+    it('con el stream recién abierto y sin contrato elegido no hace peticiones', async () => {
+      const { reconnected, svc } = await setup({ contracts: [] });
+      reconnected.next();
+      expect(svc.list).not.toHaveBeenCalled();
     });
   });
 });

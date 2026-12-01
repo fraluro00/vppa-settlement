@@ -10,7 +10,6 @@ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { Router } from '@angular/router';
 import { LucideLogOut } from '@lucide/angular';
 import { AuthService } from './core/auth/auth.service';
-import { LiveNotificationsService } from './core/sse/live-notifications.service';
 import {
   NotificationStreamService,
   StreamStatus,
@@ -41,8 +40,6 @@ export class App {
   private readonly toast = inject(ToastService);
 
   constructor() {
-    inject(LiveNotificationsService); // convierte los avisos del stream en toasts agrupados
-
     // El stream de avisos vive mientras haya sesión.
     effect(() => {
       if (this.auth.isAuthenticated()) untracked(() => this.stream.connect());

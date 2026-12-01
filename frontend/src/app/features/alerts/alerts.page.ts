@@ -106,10 +106,12 @@ export class AlertsPage {
     this.loadNotifications(0);
     this.loadLookup();
 
+    const stream = inject(NotificationStreamService);
+
     // Avisos en vivo: si hay una ráfaga, el historial se refresca una vez (solo en la primera
     // página, para no sacar al usuario de la que está leyendo).
-    inject(NotificationStreamService)
-      .events$.pipe(
+    stream.events$
+      .pipe(
         filter((e) => e.type === 'alert.triggered'),
         debounceTime(LIVE_REFRESH_DEBOUNCE_MS),
         takeUntilDestroyed(),
@@ -117,6 +119,11 @@ export class AlertsPage {
       .subscribe(() => {
         if (this.notificationsPagination().page === 0) this.loadNotifications(0, true);
       });
+
+    // Tras una caída del stream pudo perderse algún aviso: se recarga en silencio la página que se está leyendo.
+    stream.reconnected$
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.loadNotifications(this.notificationsPagination().page, true));
   }
 
   /** Filas del historial con la alerta ya descrita; se recalcula solo si cambian avisos o búsqueda. */

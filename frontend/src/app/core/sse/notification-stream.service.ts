@@ -2,7 +2,12 @@ import { inject, Injectable, InjectionToken, signal } from '@angular/core';
 import { Observable, Subject } from 'rxjs';
 import { API_URL } from '../api/api.config';
 import { AuthService } from '../auth/auth.service';
-import { StreamEvent, StreamEventType } from './notification-events';
+import {
+  StreamEvent,
+  StreamEventType,
+  isAlertTriggeredEvent,
+  isSettlementEvent,
+} from './notification-events';
 import { SseMessage, SseParser } from './sse-parser';
 
 /** `fetch` inyectable para poder simular el stream en los tests. */
@@ -37,10 +42,20 @@ export class NotificationStreamService {
   private readonly fetchFn = inject(SSE_FETCH);
   private readonly subject = new Subject<StreamEvent>();
 
+  private readonly reconnectedSubject = new Subject<void>();
+
   readonly events$: Observable<StreamEvent> = this.subject.asObservable();
+  /**
+   * Emite cuando el stream vuelve a abrirse tras una caída. El servidor no reenvía lo ocurrido mientras
+   * estuvo cerrado: quien muestre datos en vivo debe recargarlos al recibirlo. No emite en la primera
+   * apertura de una sesión.
+   */
+  readonly reconnected$: Observable<void> = this.reconnectedSubject.asObservable();
   readonly status = signal<StreamStatus>('closed');
 
   private running = false;
+  /** `true` cuando en esta sesión del stream ya hubo una apertura (la siguiente es una reconexión). */
+  private hasBeenOpen = false;
   /** Cada connect() abre una generación nueva; los bucles de generaciones anteriores terminan solos. */
   private generation = 0;
   private failures = 0;
@@ -52,6 +67,7 @@ export class NotificationStreamService {
     if (this.running) return;
     this.running = true;
     this.failures = 0;
+    this.hasBeenOpen = false;
     void this.run(++this.generation);
   }
 
@@ -117,6 +133,8 @@ export class NotificationStreamService {
       if (!response.ok || !response.body) return this.failed();
 
       this.status.set('open');
+      if (this.hasBeenOpen) this.reconnectedSubject.next();
+      this.hasBeenOpen = true;
       const openedAt = Date.now();
       await this.read(response.body, armWatchdog);
 
@@ -154,11 +172,21 @@ export class NotificationStreamService {
   private dispatch(message: SseMessage): void {
     const type = EVENT_TYPES.find((t) => t === message.event);
     if (!type) return;
+
+    let payload: unknown;
     try {
-      this.subject.next({ type, payload: JSON.parse(message.data) } as StreamEvent);
+      payload = JSON.parse(message.data);
     } catch {
-      // Un evento con JSON mal formado no debe tumbar el stream.
+      console.warn(`[SSE] evento "${type}" descartado: JSON mal formado`, message.data);
+      return;
     }
+    // Si el servidor cambia la forma del payload, se ignora el evento en vez de mostrar «NaN €/MWh».
+    const valid = type === 'alert.triggered' ? isAlertTriggeredEvent(payload) : isSettlementEvent(payload);
+    if (!valid) {
+      console.warn(`[SSE] evento "${type}" descartado: no tiene los campos esperados`, payload);
+      return;
+    }
+    this.subject.next({ type, payload } as StreamEvent);
   }
 
   private failed(): Outcome {

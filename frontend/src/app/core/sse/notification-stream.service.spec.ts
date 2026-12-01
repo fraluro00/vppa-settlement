@@ -162,7 +162,8 @@ describe('NotificationStreamService', () => {
     expect(received).toHaveLength(1);
   });
 
-  it('ignora el latido, los eventos desconocidos y el JSON mal formado', async () => {
+  it('ignora el latido, los eventos desconocidos y el JSON mal formado (y registra este último)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     service.connect();
     await tick();
     streams[0].push(': ping\n\n');
@@ -171,6 +172,26 @@ describe('NotificationStreamService', () => {
     streams[0].push(alertFrame());
     await tick();
     expect(received).toHaveLength(1);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(service.status()).toBe('open');
+  });
+
+  it('descarta y registra los eventos cuyo payload no tiene los campos esperados', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    service.connect();
+    await tick();
+    streams[0].push(alertFrame({ ...ALERT, peakPrice: undefined })); // falta un campo
+    streams[0].push(alertFrame({ ...ALERT, peakPrice: '282,34' })); // tipo equivocado
+    streams[0].push(alertFrame({ ...ALERT, direction: 'SIDEWAYS' })); // valor fuera de rango
+    streams[0].push(alertFrame(null));
+    streams[0].push('event: settlement\ndata: {"settlementId":"s1","period":"2025-01"}\n\n');
+    streams[0].push(alertFrame()); // este sí es válido
+    await tick();
+
+    expect(received).toHaveLength(1);
+    expect(received[0].type).toBe('alert.triggered');
+    expect(warn).toHaveBeenCalledTimes(5);
+    expect(warn.mock.calls[0][0]).toContain('"alert.triggered" descartado');
     expect(service.status()).toBe('open');
   });
 
@@ -324,5 +345,78 @@ describe('NotificationStreamService', () => {
     streams[1].push(alertFrame());
     await tick();
     expect(received).toHaveLength(1);
+  });
+
+  // ── reconnected$ ────────────────────────────────────────────────────────────
+
+  describe('reconnected$', () => {
+    let reconnections: number;
+
+    beforeEach(() => {
+      reconnections = 0;
+      service.reconnected$.subscribe(() => reconnections++);
+    });
+
+    it('no emite en la primera apertura', async () => {
+      service.connect();
+      await tick(10_000);
+      expect(service.status()).toBe('open');
+      expect(reconnections).toBe(0);
+    });
+
+    it('emite una vez cuando el servidor cierra el stream y se vuelve a abrir', async () => {
+      service.connect();
+      await tick(6_000);
+      streams[0].end();
+      await tick(250);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(reconnections).toBe(1);
+    });
+
+    it('emite al recuperarse de un fallo de red, y no mientras sigue fallando', async () => {
+      fetchMock
+        .mockImplementationOnce((_u: string, init?: RequestInit) => okResponse(init))
+        .mockRejectedValueOnce(new TypeError('network error'))
+        .mockRejectedValueOnce(new TypeError('network error'));
+      service.connect();
+      await tick(6_000); // abierto
+      streams[0].end();
+      await tick(250); // 2.ª llamada: falla
+      await tick(1_000); // 3.ª llamada: falla
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+      expect(reconnections).toBe(0);
+
+      await tick(2_000); // 4.ª llamada: abre
+      expect(fetchMock).toHaveBeenCalledTimes(4);
+      expect(reconnections).toBe(1);
+    });
+
+    it('emite una vez por cada caída', async () => {
+      service.connect();
+      await tick(6_000);
+      streams[0].end();
+      await tick(250);
+      await tick(6_000);
+      streams[1].end();
+      await tick(250);
+      expect(reconnections).toBe(2);
+    });
+
+    it('tras un disconnect() la siguiente sesión empieza de cero: su primera apertura no cuenta', async () => {
+      service.connect();
+      await tick(6_000);
+      service.disconnect();
+      service.connect();
+      await tick(6_000);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(reconnections).toBe(0);
+    });
+
+    it('una conexión sin respuesta válida no emite', async () => {
+      fetchMock.mockResolvedValue(new Response(null, { status: 500 }));
+      service.connect();
+      await tick(10_000);
+      expect(reconnections).toBe(0);
+    });
   });
 });

@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { HttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authInterceptor } from './auth.interceptor';
 import { AuthService } from './auth.service';
@@ -14,6 +14,7 @@ function makeAuthStub(token: string | null = 'my-token') {
   return {
     token: signal(token),
     logout: vi.fn(),
+    expireSession: vi.fn(),
     isAuthenticated: signal(true),
   } as unknown as AuthService;
 }
@@ -61,20 +62,24 @@ describe('authInterceptor', () => {
     req.flush({});
   });
 
-  it('401 en /auth/login NO hace logout', () => {
+  it('401 en /auth/login NO caduca la sesión', () => {
     http.post(`${API_URL}/auth/login`, {}).subscribe({ error: () => {} });
     httpMock
       .expectOne(`${API_URL}/auth/login`)
       .flush({}, { status: 401, statusText: 'Unauthorized' });
+    expect(auth.expireSession).not.toHaveBeenCalled();
     expect(auth.logout).not.toHaveBeenCalled();
   });
 
-  it('401 en otra ruta invoca logout', () => {
+  it('401 en otra ruta caduca la sesión y deja la navegación a App', () => {
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate');
     http.get(`${API_URL}/contracts`).subscribe({ error: () => {} });
     httpMock
       .expectOne(`${API_URL}/contracts`)
       .flush({}, { status: 401, statusText: 'Unauthorized' });
-    expect(auth.logout).toHaveBeenCalled();
+    expect(auth.expireSession).toHaveBeenCalledTimes(1);
+    expect(auth.logout).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
   });
 
   it('403 muestra toast de error sin cerrar sesión', () => {
@@ -84,6 +89,7 @@ describe('authInterceptor', () => {
       .flush({ detail: 'Sin permisos' }, { status: 403, statusText: 'Forbidden' });
     expect(toast.error).toHaveBeenCalledWith('Sin permisos');
     expect(auth.logout).not.toHaveBeenCalled();
+    expect(auth.expireSession).not.toHaveBeenCalled();
   });
 
   it('500 muestra toast de error', () => {
