@@ -108,4 +108,40 @@ describe('AuthService', () => {
     expect(service.isAuthenticated()).toBe(false);
     expect(sessionStorage.getItem('auth')).toBeNull();
   });
+
+  it('al caducar el token marca la sesión como caducada', () => {
+    vi.useFakeTimers();
+    service.login('admin', 'secret').subscribe();
+    http.expectOne(`${API_URL}/auth/login`).flush({ token: 'tok', role: 'ADMIN', expiresIn: 10 });
+    expect(service.sessionExpired()).toBe(false);
+
+    vi.advanceTimersByTime(11_000);
+
+    expect(service.sessionExpired()).toBe(true);
+  });
+
+  it('cerrar sesión a mano no la marca como caducada', () => {
+    service.login('admin', 'secret').subscribe();
+    http.expectOne(`${API_URL}/auth/login`).flush({ token: 'tok', role: 'ADMIN', expiresIn: 3600 });
+    service.logout();
+    expect(service.sessionExpired()).toBe(false);
+  });
+
+  it('expireSession() cierra la sesión y la marca como caducada', () => {
+    service.login('admin', 'secret').subscribe();
+    http.expectOne(`${API_URL}/auth/login`).flush({ token: 'tok', role: 'ADMIN', expiresIn: 3600 });
+
+    service.expireSession();
+
+    expect(service.isAuthenticated()).toBe(false);
+    expect(service.sessionExpired()).toBe(true);
+    expect(sessionStorage.getItem('auth')).toBeNull();
+  });
+
+  it('un nuevo login limpia la marca de caducada', () => {
+    service.expireSession();
+    service.login('admin', 'secret').subscribe();
+    http.expectOne(`${API_URL}/auth/login`).flush({ token: 'tok', role: 'ADMIN', expiresIn: 3600 });
+    expect(service.sessionExpired()).toBe(false);
+  });
 });

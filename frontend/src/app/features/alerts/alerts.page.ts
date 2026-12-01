@@ -9,8 +9,10 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { debounceTime, filter } from 'rxjs';
 import { problemDetail } from '../../core/auth/problem-detail';
 import { decimalsValidator } from '../../core/forms/decimal-validators';
 import { applyServerErrors } from '../../core/forms/server-errors';
@@ -18,6 +20,8 @@ import { formatMadridDateTime } from '../../core/format/madrid-date-time';
 import { MAX_PAGE_SIZE } from '../../core/pagination/page-limits';
 import { PaginatorComponent } from '../../core/pagination/paginator.component';
 import { EurMwhPipe } from '../../core/pipes/eur-mwh.pipe';
+import { LIVE_REFRESH_DEBOUNCE_MS } from '../../core/sse/live-notifications.service';
+import { NotificationStreamService } from '../../core/sse/notification-stream.service';
 import { ToastService } from '../../core/toast/toast.service';
 import { AlertsService } from './alerts.service';
 import { AlertDirection, AlertNotification, PriceAlert } from './alerts.types';
@@ -101,6 +105,18 @@ export class AlertsPage {
     this.loadAlerts(0);
     this.loadNotifications(0);
     this.loadLookup();
+
+    // Avisos en vivo: si hay una ráfaga, el historial se refresca una vez (solo en la primera
+    // página, para no sacar al usuario de la que está leyendo).
+    inject(NotificationStreamService)
+      .events$.pipe(
+        filter((e) => e.type === 'alert.triggered'),
+        debounceTime(LIVE_REFRESH_DEBOUNCE_MS),
+        takeUntilDestroyed(),
+      )
+      .subscribe(() => {
+        if (this.notificationsPagination().page === 0) this.loadNotifications(0, true);
+      });
   }
 
   /** Filas del historial con la alerta ya descrita; se recalcula solo si cambian avisos o búsqueda. */
@@ -246,9 +262,10 @@ export class AlertsPage {
     });
   }
 
-  private loadNotifications(page: number): void {
+  /** `silent`: recarga en segundo plano, sin sustituir la tabla por el esqueleto. */
+  private loadNotifications(page: number, silent = false): void {
     const seq = ++this.notificationsSeq;
-    this.notificationsState.set('loading');
+    if (!silent || this.notificationsState() === 'error') this.notificationsState.set('loading');
     this.svc.notifications(page, this.notificationsPagination().size).subscribe({
       next: (data) => {
         if (seq !== this.notificationsSeq) return;

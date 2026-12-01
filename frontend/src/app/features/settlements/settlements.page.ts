@@ -1,8 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { debounceTime, filter } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
 import { problemDetail } from '../../core/auth/problem-detail';
 import { EurPipe } from '../../core/pipes/eur.pipe';
+import { LIVE_REFRESH_DEBOUNCE_MS } from '../../core/sse/live-notifications.service';
+import { NotificationStreamService } from '../../core/sse/notification-stream.service';
 import { MAX_PAGE_SIZE } from '../../core/pagination/page-limits';
 import { PaginatorComponent } from '../../core/pagination/paginator.component';
 import { MwhPipe } from '../../core/pipes/mwh.pipe';
@@ -107,6 +111,16 @@ export class SettlementsPage {
 
   constructor() {
     this.loadContracts();
+
+    // Liquidación calculada en segundo plano (llega solo a ADMIN): si es del contrato abierto, se
+    // refresca la página actual sin sustituir la tabla por el esqueleto.
+    inject(NotificationStreamService)
+      .events$.pipe(
+        filter((e) => e.type === 'settlement' && e.payload.contractId === this.selectedContractId()),
+        debounceTime(LIVE_REFRESH_DEBOUNCE_MS),
+        takeUntilDestroyed(),
+      )
+      .subscribe(() => this.load(this.pagination().page, true));
   }
 
   protected selectContract(event: Event): void {
@@ -197,11 +211,12 @@ export class SettlementsPage {
     });
   }
 
-  private load(page: number): void {
+  /** `silent`: recarga en segundo plano, sin sustituir la tabla por el esqueleto. */
+  private load(page: number, silent = false): void {
     const contractId = this.selectedContractId();
     if (!contractId) return;
     const seq = ++this.loadSeq;
-    this.state.set('loading');
+    if (!silent || this.state() === 'error') this.state.set('loading');
     this.svc.list(contractId, page, this.pagination().size).subscribe({
       next: (data) => {
         if (seq !== this.loadSeq) return;

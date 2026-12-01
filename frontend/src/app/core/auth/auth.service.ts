@@ -13,6 +13,9 @@ export class AuthService {
   private readonly _state = signal<AuthState | null>(null);
   private _expiryHandle: ReturnType<typeof setTimeout> | null = null;
 
+  /** `true` cuando la sesión terminó por caducidad del token (no por cerrar sesión a mano). */
+  readonly sessionExpired = signal(false);
+
   readonly token = computed(() => this._state()?.token ?? null);
   readonly username = computed(() => this._state()?.username ?? null);
   readonly role = computed(() => this._state()?.role ?? null);
@@ -29,6 +32,7 @@ export class AuthService {
   login(username: string, password: string): Observable<void> {
     return this.http.post<LoginResponse>(`${API_URL}/auth/login`, { username, password }).pipe(
       tap((res) => {
+        this.sessionExpired.set(false);
         const state: AuthState = {
           token: res.token,
           username,
@@ -39,6 +43,12 @@ export class AuthService {
       }),
       map(() => undefined),
     );
+  }
+
+  /** Cierra la sesión porque el token ha caducado o el servidor ya no lo acepta. */
+  expireSession(): void {
+    this.sessionExpired.set(true);
+    this.logout();
   }
 
   logout(): void {
@@ -60,9 +70,9 @@ export class AuthService {
     if (this._expiryHandle !== null) clearTimeout(this._expiryHandle);
     const ms = expiresAt - Date.now();
     if (ms > 0) {
-      this._expiryHandle = setTimeout(() => this.logout(), ms);
+      this._expiryHandle = setTimeout(() => this.expireSession(), ms);
     } else {
-      this.logout();
+      this.expireSession();
     }
   }
 
