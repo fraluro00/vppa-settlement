@@ -27,8 +27,6 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
-import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
-import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -37,8 +35,6 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 /** API sin estado protegida con JWT HS256. Roles ADMIN y VIEWER en memoria. */
 @Configuration
 public class SecurityConfig {
-
-    private static final String SSE_PATH = "/api/v1/notifications/stream";
 
     private static final ObjectMapper PROBLEM_DETAIL_MAPPER = new ObjectMapper()
             .registerModule(new JavaTimeModule())
@@ -58,8 +54,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/v1/**").authenticated()
                 .requestMatchers("/api/v1/**").hasRole("ADMIN")
                 .anyRequest().authenticated())
+            // Resolver por defecto: el JWT solo se acepta en la cabecera Authorization (nunca en la URL).
             .oauth2ResourceServer(oauth -> oauth
-                    .bearerTokenResolver(bearerTokenResolver())
                     .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())))
             .exceptionHandling(ex -> ex
                 .authenticationEntryPoint((req, res, e) -> writeProblemDetail(res, HttpStatus.UNAUTHORIZED))
@@ -75,16 +71,6 @@ public class SecurityConfig {
         var jwtConv = new JwtAuthenticationConverter();
         jwtConv.setJwtGrantedAuthoritiesConverter(conv);
         return jwtConv;
-    }
-
-    @Bean
-    BearerTokenResolver bearerTokenResolver() {
-        var headerOnly = new DefaultBearerTokenResolver();
-        var withQueryParam = new DefaultBearerTokenResolver();
-        withQueryParam.setAllowUriQueryParameter(true);
-        return request -> SSE_PATH.equals(request.getRequestURI())
-                ? withQueryParam.resolve(request)
-                : headerOnly.resolve(request);
     }
 
     @Bean
