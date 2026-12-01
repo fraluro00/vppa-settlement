@@ -23,6 +23,10 @@
 
       <div class="field">
         <label class="field__label" for="password">Contraseña</label>
+        <!--
+          maxlength cuenta caracteres. El límite real son 72 bytes en UTF-8 (un «é» ocupa 2, un emoji 4)
+          y lo valida el servidor: aquí solo evita escribir de más; si se pasa, el 400 se muestra bajo el campo.
+        -->
         <input
           id="password"
           class="input"

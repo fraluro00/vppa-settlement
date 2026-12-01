@@ -60,6 +60,7 @@ Inicia sesión como `admin`, crea una alerta con umbral 250,07 €/MWh, ingiere 
 - Localiza sus avisos por el id de su alerta (no depende de que estén en la primera página del historial) y usa `admin` para no mezclarse con las alertas de otros usuarios.
 - `alerts-live` se salta solo si no hay backend en `localhost:8080` o si se define `BASE_URL` (despliegue); el smoke test (`smoke.spec.ts`) comprueba el login y la pantalla de precios y también se salta sin backend. Si el backend no usa el stub, `alerts-live` falla con un mensaje que lo indica.
 - Variables: `API_URL`, `E2E_ADMIN_USER`/`E2E_ADMIN_PASSWORD`, `E2E_VIEWER_USER`/`E2E_VIEWER_PASSWORD`.
+- `legacy-session.spec.ts` comprueba que una sesión abierta con un token sin emisor (`iss`), como las de antes de exigirlo, se cierra, avisa y permite entrar de nuevo. Fabrica los tokens firmándolos con el secreto de desarrollo; si tu backend usa otro, define `E2E_JWT_SECRET` y `E2E_JWT_ISSUER` (por defecto, los de `application.yml`) o el test se salta con un aviso.
 
 ### Plan B de la demo si REE falla
 1. **En local:** el arranque de arriba y, con el backend ya levantado, ingerir el día a mostrar:

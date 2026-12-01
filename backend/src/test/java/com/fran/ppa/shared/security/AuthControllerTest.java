@@ -1,16 +1,23 @@
 package com.fran.ppa.shared.security;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fran.ppa.shared.web.GlobalExceptionHandler;
+import java.time.Duration;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(AuthController.class)
@@ -18,6 +25,8 @@ import org.springframework.test.web.servlet.MockMvc;
 class AuthControllerTest {
 
     @Autowired MockMvc mvc;
+    @Autowired JwtDecoder decoder;
+    @Value("${app.security.jwt-issuer}") String issuer;
 
     @Test
     void loginCorrectorDevuelveTokenJwt() throws Exception {
@@ -119,5 +128,50 @@ class AuthControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(login("admin", "😀".repeat(18))))
                 .andExpect(status().isUnauthorized());
+    }
+
+    // ── Claims del token ──────────────────────────────────────────────────────
+
+    private Jwt loginComoAdmin() throws Exception {
+        var body = mvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"admin\",\"password\":\"admin\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        var token = new ObjectMapper().readTree(body).get("token").asText();
+        return decoder.decode(token); // el decoder de la aplicación: firma, caducidad y emisor
+    }
+
+    @Test
+    void elTokenDelLoginLlevaElEmisorConfigurado() throws Exception {
+        var jwt = loginComoAdmin();
+
+        // Se lee como texto: el emisor no es una URL y Jwt.getIssuer() intentaría convertirlo a una.
+        assertThat(jwt.getClaimAsString("iss")).isEqualTo(issuer).isEqualTo("ppa-settlement");
+    }
+
+    @Test
+    void elTokenDelLoginLlevaUnJtiQueEsUnUuid() throws Exception {
+        var jti = loginComoAdmin().getId();
+
+        assertThat(jti).isNotBlank();
+        assertThat(UUID.fromString(jti)).hasToString(jti);
+    }
+
+    @Test
+    void cadaLoginEmiteUnJtiDistinto() throws Exception {
+        var primero = loginComoAdmin().getId();
+        var segundo = loginComoAdmin().getId();
+
+        assertThat(primero).isNotEqualTo(segundo);
+    }
+
+    @Test
+    void elTokenConservaSujetoRolYUnaHoraDeVida() throws Exception {
+        var jwt = loginComoAdmin();
+
+        assertThat(jwt.getSubject()).isEqualTo("admin");
+        assertThat(jwt.<String>getClaim("role")).isEqualTo("ADMIN");
+        assertThat(Duration.between(jwt.getIssuedAt(), jwt.getExpiresAt())).isEqualTo(Duration.ofHours(1));
     }
 }

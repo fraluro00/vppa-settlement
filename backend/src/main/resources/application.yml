@@ -40,6 +40,8 @@ app:
   security:
     jwt-secret: ${JWT_SECRET:dev-secret-dev-secret-dev-secret-32b}
     jwt-expiration: ${JWT_EXPIRATION:PT1H}
+    # Emisor (iss) de los JWT: el decoder rechaza los que no lo lleven o lleven otro. Cambiarlo invalida las sesiones abiertas.
+    jwt-issuer: ${JWT_ISSUER:ppa-settlement}
     admin-password-hash: ${ADMIN_PASSWORD_HASH:$2y$10$DGcraRkJDCS3a2F/tAw.VO7y1.uCD7C8bjFWxY6Zuk75q.ZPkRefm}
     viewer-password-hash: ${VIEWER_PASSWORD_HASH:$2y$10$sHWmleAp9yEQ1AIUdCgEDO8u07j7fpjozNSiGHhIt9fhmsJHR7wLm}
 

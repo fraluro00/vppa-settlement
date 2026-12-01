@@ -32,11 +32,15 @@ import com.fran.ppa.settlement.application.ListSettlementsUseCase;
 import com.fran.ppa.settlement.application.RunSettlementUseCase;
 import com.fran.ppa.settlement.infrastructure.SettlementController;
 import com.fran.ppa.shared.web.GlobalExceptionHandler;
+import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
+import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
@@ -46,6 +50,7 @@ import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
+import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -56,6 +61,7 @@ class SecurityRulesTest {
 
     @Autowired MockMvc mvc;
     @Autowired JwtEncoder jwtEncoder;
+    @Value("${app.security.jwt-issuer}") String issuer;
 
     @MockitoBean CreateContractUseCase createContractUseCase;
     @MockitoBean GetContractUseCase getContractUseCase;
@@ -163,16 +169,74 @@ class SecurityRulesTest {
                 .andExpect(status().isUnauthorized());
     }
 
-    /** JWT real firmado con la clave de la aplicación, igual que el que emite el login. */
+    // ── Validación del emisor (iss) y de la caducidad ─────────────────────────
+
+    @Test
+    void tokenFirmadoPeroSinEmisorDevuelve401() throws Exception {
+        // Es el caso de las sesiones abiertas antes de exigir el iss: deben volver a iniciar sesión.
+        mvc.perform(get("/api/v1/notifications/stream")
+                        .header("Authorization", "Bearer " + token("viewer", "VIEWER", null, enUnaHora())))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void tokenDeOtroEmisorDevuelve401() throws Exception {
+        mvc.perform(get("/api/v1/notifications/stream")
+                        .header("Authorization",
+                                "Bearer " + token("viewer", "VIEWER", "otra-aplicacion", enUnaHora())))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void tokenConElEmisorDeOtraMayusculaDevuelve401() throws Exception {
+        mvc.perform(get("/api/v1/alerts")
+                        .header("Authorization",
+                                "Bearer " + token("viewer", "VIEWER", issuer.toUpperCase(), enUnaHora())))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void tokenCaducadoConElEmisorCorrectoDevuelve401() throws Exception {
+        mvc.perform(get("/api/v1/notifications/stream")
+                        .header("Authorization",
+                                "Bearer " + token("viewer", "VIEWER", issuer, Instant.now().minusSeconds(60))))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void tokenConElEmisorCorrectoPeroFirmadoConOtraClaveDevuelve401() throws Exception {
+        var otraClave = new SecretKeySpec(
+                "otra-clave-otra-clave-otra-clave-32".getBytes(StandardCharsets.UTF_8), "HmacSHA256");
+        var otroEncoder = new NimbusJwtEncoder(new ImmutableSecret<>(otraClave));
+        var token = firmar(otroEncoder, "viewer", "VIEWER", issuer, enUnaHora());
+
+        mvc.perform(get("/api/v1/notifications/stream").header("Authorization", "Bearer " + token))
+                .andExpect(status().isUnauthorized());
+    }
+
+    private static Instant enUnaHora() {
+        return Instant.now().plusSeconds(3600);
+    }
+
+    /** JWT real firmado con la clave de la aplicación y con el emisor correcto, como el que emite el login. */
     private String tokenFirmado(String username, String role) {
-        var now = Instant.now();
+        return token(username, role, issuer, enUnaHora());
+    }
+
+    /** JWT firmado con la clave de la aplicación; {@code iss} nulo = sin emisor. */
+    private String token(String username, String role, String iss, Instant expiresAt) {
+        return firmar(jwtEncoder, username, role, iss, expiresAt);
+    }
+
+    private static String firmar(JwtEncoder encoder, String username, String role, String iss, Instant expiresAt) {
         var claims = JwtClaimsSet.builder()
+                .id(UUID.randomUUID().toString())
                 .subject(username)
                 .claim("role", role)
-                .issuedAt(now)
-                .expiresAt(now.plusSeconds(3600))
-                .build();
+                .issuedAt(expiresAt.minusSeconds(3600))
+                .expiresAt(expiresAt);
+        if (iss != null) claims.issuer(iss);
         var header = JwsHeader.with(MacAlgorithm.HS256).build();
-        return jwtEncoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
+        return encoder.encode(JwtEncoderParameters.from(header, claims.build())).getTokenValue();
     }
 }
