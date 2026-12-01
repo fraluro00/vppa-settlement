@@ -1,0 +1,9 @@
+/// Oculta el texto a la vista pero lo deja en el árbol de accesibilidad (lectores de pantalla y regiones aria-live).
+@mixin visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

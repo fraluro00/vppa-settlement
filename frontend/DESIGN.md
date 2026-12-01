@@ -27,6 +27,7 @@ El vocabulario visual de los portales de datos del mercado eléctrico ibérico (
 | `--color-on-header` | `#FFFFFF` | Texto sobre cabecera oscura |
 | `--color-on-header-dim` | `rgba(255,255,255,0.65)` | Texto secundario sobre cabecera |
 | `--color-primary-on-dark` | `#4CAF7A` | Verde aclarado para bordes/acentos sobre `--color-header` (el `--color-primary` queda invisible ahí) |
+| `--color-warning-on-dark` | `#F0B429` | Ámbar aclarado para acentos sobre `--color-header` (el `--color-warning` queda oscuro ahí); indicador «Reconectando…» |
 
 **Regla:** el verde primario (`--color-primary`) nunca se usa como fondo de área grande. Aparece como `border-top` de sección, color de texto de valores positivos, y indicador activo en nav.
 
@@ -180,6 +181,10 @@ border: 1px solid var(--color-rule);
 /* Info/success */ background: var(--color-header); color: var(--color-on-header);
 /* Siempre */ aria-live; dismiss manual para error; auto-dismiss 4s para info
 ```
+
+### Indicador de conexión en vivo (cabecera)
+
+Junto al usuario, en `--text-xs` y `--color-on-header-dim`: punto de 8 px + texto. «En vivo» con el punto en `--color-primary-on-dark`; «Conectando…» y «Reconectando…» con el punto en `--color-warning-on-dark`; sin nada cuando el stream está cerrado. El contenedor es una región `aria-live="polite"` que siempre está en el DOM, para que los cambios de estado se anuncien. El estado nunca depende solo del color: el texto lo dice.
 
 ### Botón primario
 

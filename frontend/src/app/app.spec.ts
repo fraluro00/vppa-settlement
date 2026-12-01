@@ -7,7 +7,10 @@ import { vi } from 'vitest';
 import { App } from './app';
 import { AuthService } from './core/auth/auth.service';
 import { StreamEvent } from './core/sse/notification-events';
-import { NotificationStreamService } from './core/sse/notification-stream.service';
+import {
+  NotificationStreamService,
+  StreamStatus,
+} from './core/sse/notification-stream.service';
 import { ToastService } from './core/toast/toast.service';
 
 function makeAuthStub(authenticated: boolean, role: 'ADMIN' | 'VIEWER' = 'ADMIN') {
@@ -23,7 +26,12 @@ function makeAuthStub(authenticated: boolean, role: 'ADMIN' | 'VIEWER' = 'ADMIN'
 
 /** El stream real abriría una conexión: en estos tests se sustituye por un doble. */
 function makeStreamStub() {
-  return { connect: vi.fn(), disconnect: vi.fn(), events$: new Subject<StreamEvent>() };
+  return {
+    connect: vi.fn(),
+    disconnect: vi.fn(),
+    events$: new Subject<StreamEvent>(),
+    status: signal<StreamStatus>('closed'),
+  };
 }
 
 describe('App', () => {
@@ -148,6 +156,90 @@ describe('App', () => {
       const { toast, navigate } = await setup(true);
       expect(toast.info).not.toHaveBeenCalled();
       expect(navigate).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('indicador de conexión en vivo', () => {
+    async function setup(status: StreamStatus) {
+      TestBed.resetTestingModule();
+      const stream = makeStreamStub();
+      stream.status.set(status);
+      await TestBed.configureTestingModule({
+        imports: [App],
+        providers: [
+          provideRouter([]),
+          { provide: AuthService, useValue: makeAuthStub(true) },
+          { provide: NotificationStreamService, useValue: stream },
+        ],
+      }).compileComponents();
+      const fixture = TestBed.createComponent(App);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const el = fixture.nativeElement as HTMLElement;
+      const indicator = () => el.querySelector('[data-testid="live-status"]') as HTMLElement;
+      const refresh = async () => {
+        fixture.detectChanges();
+        await fixture.whenStable();
+      };
+      return { fixture, stream, indicator, refresh };
+    }
+
+    it('abierto: punto verde y «En vivo»', async () => {
+      const { indicator } = await setup('open');
+      expect(indicator().textContent?.trim()).toBe('En vivo');
+      expect(indicator().getAttribute('data-status')).toBe('open');
+      expect(indicator().querySelector('.live-dot')).not.toBeNull();
+    });
+
+    it('reconectando: punto ámbar y «Reconectando…»', async () => {
+      const { indicator } = await setup('reconnecting');
+      expect(indicator().textContent?.trim()).toBe('Reconectando…');
+      expect(indicator().getAttribute('data-status')).toBe('reconnecting');
+      expect(indicator().querySelector('.live-dot')).not.toBeNull();
+    });
+
+    it('cerrado: no muestra nada', async () => {
+      const { indicator } = await setup('closed');
+      expect(indicator().textContent?.trim()).toBe('');
+      expect(indicator().querySelector('.live-dot')).toBeNull();
+      expect(indicator().getAttribute('data-status')).toBe('closed');
+    });
+
+    it('conectando por primera vez: «Conectando…», no «Reconectando…»', async () => {
+      const { indicator } = await setup('connecting');
+      expect(indicator().textContent?.trim()).toBe('Conectando…');
+    });
+
+    it('es una región aria-live polite', async () => {
+      const { indicator } = await setup('open');
+      expect(indicator().getAttribute('aria-live')).toBe('polite');
+    });
+
+    it('la región es la misma al cambiar de estado, para que el cambio se anuncie', async () => {
+      const { indicator, stream, refresh } = await setup('open');
+      const region = indicator();
+      expect(indicator().textContent?.trim()).toBe('En vivo');
+
+      stream.status.set('reconnecting');
+      await refresh();
+      expect(indicator()).toBe(region);
+      expect(indicator().textContent?.trim()).toBe('Reconectando…');
+
+      stream.status.set('open');
+      await refresh();
+      expect(indicator()).toBe(region);
+      expect(indicator().textContent?.trim()).toBe('En vivo');
+
+      stream.status.set('closed');
+      await refresh();
+      expect(indicator()).toBe(region);
+      expect(indicator().textContent?.trim()).toBe('');
+    });
+
+    it('el texto sigue en el DOM aunque en estrecho solo se vea el punto', async () => {
+      const { indicator } = await setup('open');
+      expect(indicator().querySelector('.live-text')?.textContent?.trim()).toBe('En vivo');
+      expect(indicator().querySelector('.live-dot')?.getAttribute('aria-hidden')).toBe('true');
     });
   });
 });
