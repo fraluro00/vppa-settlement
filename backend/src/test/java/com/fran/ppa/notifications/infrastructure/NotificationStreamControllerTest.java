@@ -1,18 +1,26 @@
 package com.fran.ppa.notifications.infrastructure;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 
 import java.io.IOException;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.http.MediaType;
+import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 class NotificationStreamControllerTest {
@@ -122,6 +130,72 @@ class NotificationStreamControllerTest {
     @Test
     void latidoSinSuscriptoresNoHaceNada() {
         new NotificationStreamController().heartbeat();
+    }
+
+    // ── Apagado ───────────────────────────────────────────────────────────────
+
+    @Test
+    void alCerrarElContextoSeCompletanTodosLosEmittersYSeVaciaElRegistro() {
+        var controller = new NotificationStreamController();
+        var alice = mock(SseEmitter.class);
+        var admin = mock(SseEmitter.class);
+        controller.register("alice", Set.of("ROLE_VIEWER"), alice);
+        controller.register("admin", Set.of("ROLE_ADMIN"), admin);
+
+        controller.onContextClosed();
+
+        verify(alice).complete();
+        verify(admin).complete();
+        assertThat(controller.subscribers).isEmpty();
+    }
+
+    @Test
+    void unEmitterQueFallaAlCompletarseNoImpideCompletarAlResto() {
+        var controller = new NotificationStreamController();
+        var roto = mock(SseEmitter.class);
+        var sano = mock(SseEmitter.class);
+        doThrow(new IllegalStateException("ya completado")).when(roto).complete();
+        controller.register("alice", Set.of("ROLE_VIEWER"), roto);
+        controller.register("bob", Set.of("ROLE_VIEWER"), sano);
+
+        controller.onContextClosed();
+
+        verify(sano).complete();
+        assertThat(controller.subscribers).isEmpty();
+    }
+
+    @Test
+    void conElContextoCerradoYaNoSeEnvianLatidosNiAvisos() throws IOException {
+        var controller = new NotificationStreamController();
+        var emitter = mock(SseEmitter.class);
+        controller.register("alice", Set.of("ROLE_VIEWER"), emitter);
+        controller.onContextClosed();
+
+        controller.heartbeat();
+        controller.broadcast("alert.triggered", "precio alto", "alice");
+
+        verify(emitter, never()).send(any(SseEmitter.SseEventBuilder.class));
+    }
+
+    @Test
+    void unaSuscripcionPosteriorAlCierreSeRechazaConUn503YUnaAnteriorSeQuedaAbierta() throws Exception {
+        var controller = new NotificationStreamController();
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(controller).build();
+        var viewer = new TestingAuthenticationToken("viewer", "n/a", "ROLE_VIEWER");
+
+        // Antes del cierre el stream queda abierto: nunca llega un resultado asíncrono.
+        var abierto = mvc.perform(get("/api/v1/notifications/stream").principal(viewer)
+                        .accept(MediaType.TEXT_EVENT_STREAM))
+                .andExpect(request().asyncStarted())
+                .andReturn();
+        assertThatThrownBy(() -> abierto.getAsyncResult(300)).isInstanceOf(IllegalStateException.class);
+
+        controller.onContextClosed();
+
+        // Después, quien reconecta con el apagado en curso recibe un 503 y no queda registrado.
+        mvc.perform(get("/api/v1/notifications/stream").principal(viewer).accept(MediaType.TEXT_EVENT_STREAM))
+                .andExpect(status().isServiceUnavailable());
+        assertThat(controller.subscribers).isEmpty();
     }
 
     /** Lo que realmente viaja por el cable para un evento: la concatenación de sus fragmentos. */

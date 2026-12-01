@@ -15,6 +15,7 @@
 - Al caducar el token el cliente cierra el stream y vuelve al login.
 - Al suscribirse, el servidor envía un comentario `: connected`. Spring no envía las cabeceras de un `SseEmitter` hasta la primera escritura: sin él, el cliente no sabría que está conectado hasta el primer latido (hasta 20 s).
 - Después, el servidor envía un comentario `: ping` cada ~20 s (`app.sse.heartbeat-interval`) para que los proxies (Render) no corten la conexión por inactividad. Corre en su propio planificador con varios hilos (`app.sse.heartbeat-pool-size`), aparte del de las demás tareas programadas.
+- Al empezar el apagado (`ContextClosedEvent`) el servidor completa todos los streams abiertos y completa al instante los que lleguen después. El apagado ordenado de Spring espera a que terminen las peticiones en curso (hasta 30 s) y un stream SSE no termina solo; un `@PreDestroy` llegaría después de esa espera. Los clientes ven el cierre y reconectan solos.
 - El cliente da la conexión por muerta si pasan 65 s sin recibir nada (`SILENCE_TIMEOUT_MS`) y reconecta. **Ese silencio debe ser mayor que 3× el intervalo del latido**: con un latido de más de ~21 s el cliente reconectaría sin parar. Hay un comentario en `application.yml` junto al intervalo.
 
 ## Alternativas descartadas
