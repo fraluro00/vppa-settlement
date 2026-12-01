@@ -4,6 +4,7 @@ import com.fran.ppa.shared.error.ConflictException;
 import com.fran.ppa.shared.error.ExternalServiceUnavailableException;
 import com.fran.ppa.shared.error.InvalidRequestException;
 import com.fran.ppa.shared.error.ResourceNotFoundException;
+import com.fran.ppa.shared.error.TooManyRequestsException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -54,6 +55,16 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         var pd = ProblemDetail.forStatus(HttpStatus.CONFLICT);
         pd.setDetail(ex.getMessage());
         return pd;
+    }
+
+    @ExceptionHandler(TooManyRequestsException.class)
+    ResponseEntity<ProblemDetail> handleTooManyRequests(TooManyRequestsException ex) {
+        var pd = ProblemDetail.forStatus(HttpStatus.TOO_MANY_REQUESTS);
+        pd.setDetail(ex.getMessage());
+        pd.setProperty("retryAfterSeconds", ex.getRetryAfterSeconds());
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(ex.getRetryAfterSeconds()))
+                .body(pd);
     }
 
     @ExceptionHandler(ExternalServiceUnavailableException.class)

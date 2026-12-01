@@ -13,4 +13,4 @@ paths:
 - Todo endpoint queda documentado en Swagger (`/swagger-ui.html`) con `@Operation`.
 - Endpoints públicos: solo `/api/v1/auth/**`, `/actuator/health` y Swagger. El resto exige JWT.
 - Acciones que no crean un recurso identificable (`POST /prices/ingest`, `POST /settlements/run`) responden `200` con el resultado de la operación, no `201`.
-- Errores: las excepciones de cada módulo extienden las bases de `shared/error` (`InvalidRequestException` → 400, `ResourceNotFoundException` → 404, `ConflictException` → 409, `ExternalServiceUnavailableException` → 503). El `GlobalExceptionHandler` solo conoce esas bases, nunca clases de un módulo.
+- Errores: las excepciones de cada módulo extienden las bases de `shared/error` (`InvalidRequestException` → 400, `ResourceNotFoundException` → 404, `ConflictException` → 409, `ExternalServiceUnavailableException` → 503, `TooManyRequestsException` → 429 con `Retry-After`). El `GlobalExceptionHandler` solo conoce esas bases, nunca clases de un módulo.

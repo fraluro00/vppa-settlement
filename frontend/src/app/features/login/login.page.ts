@@ -19,6 +19,14 @@ function isSafeReturnUrl(url: string | null): url is string {
   );
 }
 
+/** «Demasiados intentos…» con los segundos de Retry-After (el servidor expone la cabecera por CORS). */
+export function tooManyAttemptsMessage(err: HttpErrorResponse): string {
+  const seconds = Number(err.headers?.get('Retry-After') ?? err.error?.retryAfterSeconds);
+  return Number.isInteger(seconds) && seconds > 0
+    ? `Demasiados intentos fallidos. Espera ${seconds} s e inténtalo de nuevo.`
+    : 'Demasiados intentos fallidos. Espera un momento e inténtalo de nuevo.';
+}
+
 @Component({
   selector: 'app-login-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -62,6 +70,9 @@ export class LoginPage {
         if (!(err instanceof HttpErrorResponse)) return;
         if (err.status === 401) {
           this.showError.set(true);
+        } else if (err.status === 429) {
+          // Demasiados intentos fallidos: el servidor dice cuánto esperar en Retry-After.
+          this.formError.set(tooManyAttemptsMessage(err));
         } else if (err.status === 400) {
           // Entrada demasiado larga o vacía: el mensaje del servidor va junto a su campo.
           this.formError.set(applyServerErrors(this.form, err));

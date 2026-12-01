@@ -4,6 +4,7 @@ import com.fran.ppa.shared.security.AuthService.LoginResponse;
 import com.fran.ppa.shared.validation.MaxUtf8Bytes;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -24,9 +25,11 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    @Operation(summary = "Login con usuario y contraseña; devuelve JWT HS256 de 1 hora")
-    public LoginResponse login(@Valid @RequestBody LoginRequest req) {
-        return authService.login(req.username(), req.password());
+    @Operation(summary = "Login con usuario y contraseña; devuelve JWT HS256 de 1 hora",
+            description = "Los intentos fallidos se limitan por IP y por usuario: al superarlo responde 429 con Retry-After.")
+    public LoginResponse login(@Valid @RequestBody LoginRequest req, HttpServletRequest request) {
+        // Tras el proxy de Render, getRemoteAddr() es la IP real del cliente (server.forward-headers-strategy=native).
+        return authService.login(req.username(), req.password(), request.getRemoteAddr());
     }
 
     /** bcrypt solo usa los 72 primeros bytes de la contraseña: se limita por bytes UTF-8, no por caracteres. */

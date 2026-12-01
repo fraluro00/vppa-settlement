@@ -7,9 +7,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fran.ppa.shared.config.ClockConfig;
 import com.fran.ppa.shared.web.GlobalExceptionHandler;
 import java.time.Duration;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -21,12 +23,20 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(AuthController.class)
-@Import({SecurityConfig.class, GlobalExceptionHandler.class, InMemoryUserConfig.class, AuthService.class})
+@Import({SecurityConfig.class, GlobalExceptionHandler.class, InMemoryUserConfig.class, AuthService.class,
+        LoginRateLimiter.class, ClockConfig.class})
 class AuthControllerTest {
 
     @Autowired MockMvc mvc;
     @Autowired JwtDecoder decoder;
+    @Autowired LoginRateLimiter rateLimiter;
     @Value("${app.security.jwt-issuer}") String issuer;
+
+    /** Los tests de tamaños hacen varios intentos fallidos desde la misma IP: no deben arrastrarse de uno a otro. */
+    @BeforeEach
+    void sinIntentosPrevios() {
+        rateLimiter.reset();
+    }
 
     @Test
     void loginCorrectorDevuelveTokenJwt() throws Exception {

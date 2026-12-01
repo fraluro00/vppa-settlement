@@ -17,6 +17,8 @@ spring:
     log-request-details: false   # evita que la query string aparezca en logs de Spring MVC
 
 server:
+  # Tras el proxy de Render (TLS y IP real en X-Forwarded-*): getRemoteAddr() es la IP del cliente y Spring ve HTTPS (HSTS).
+  forward-headers-strategy: native
   tomcat:
     accesslog:
       pattern: "%h %l %u %t \"%m %U %H\" %s %b"  # %U = URI sin query string
@@ -42,6 +44,11 @@ app:
     jwt-expiration: ${JWT_EXPIRATION:PT1H}
     # Emisor (iss) de los JWT: el decoder rechaza los que no lo lleven o lleven otro. Cambiarlo invalida las sesiones abiertas.
     jwt-issuer: ${JWT_ISSUER:ppa-settlement}
+    # Intentos de login FALLIDOS permitidos por ventana; un login correcto reinicia los contadores.
+    login-rate-limit:
+      window: ${LOGIN_RATE_LIMIT_WINDOW:PT1M}
+      max-failures-per-ip: ${LOGIN_MAX_FAILURES_PER_IP:5}
+      max-failures-per-username: ${LOGIN_MAX_FAILURES_PER_USERNAME:10}
     admin-password-hash: ${ADMIN_PASSWORD_HASH:$2y$10$DGcraRkJDCS3a2F/tAw.VO7y1.uCD7C8bjFWxY6Zuk75q.ZPkRefm}
     viewer-password-hash: ${VIEWER_PASSWORD_HASH:$2y$10$sHWmleAp9yEQ1AIUdCgEDO8u07j7fpjozNSiGHhIt9fhmsJHR7wLm}
 

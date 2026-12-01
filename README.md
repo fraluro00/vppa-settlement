@@ -15,6 +15,8 @@ htpasswd -bnBC 10 "" 'tu_password' | tr -d ':\n'
 ```
 En producción, configura `ADMIN_PASSWORD_HASH` y `VIEWER_PASSWORD_HASH` como variables de entorno (ver `.env.example`). En el perfil `demo` (Render), la app no arranca si faltan.
 
+**Límite de intentos:** tras 5 logins fallidos en un minuto desde la misma IP (o 10 contra el mismo usuario) el login responde `429` con `Retry-After` durante el resto de la ventana, aunque se acierte la contraseña; un login correcto reinicia el contador. Si te bloqueas en local, espera ese tiempo o reinicia el backend (el estado está en memoria). Ver el ADR 0007.
+
 ## Arranque en local
 ```bash
 docker compose up -d                          # PostgreSQL, Kafka y Kafka UI (http://localhost:8090)

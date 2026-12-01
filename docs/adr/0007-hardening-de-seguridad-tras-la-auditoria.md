@@ -30,9 +30,21 @@ El security-auditor de T9 dejó hallazgos de nivel medio y bajo que no bloqueaba
 - **HSTS (`Strict-Transport-Security`):** Spring Security lo emite por defecto, pero solo en peticiones que considera seguras (HTTPS). En Render el TLS termina en el proxy y a la aplicación llega HTTP; con `server.forward-headers-strategy=native` (que se activa también por el límite de intentos, para ver la IP real del cliente) Tomcat lee `X-Forwarded-Proto` y la petición pasa a ser segura, así que la cabecera debería salir sin más configuración. No se puede comprobar en local (no hay HTTPS): se verifica contra el despliegue real en T21, que lo recoge como criterio de aceptación.
 - **Fuera de este ADR:** las cabeceras de la aplicación Angular, que se sirve desde Vercel y se configuran en `frontend/vercel.json` (T22).
 
+### Límite de intentos de login
+
+- **Qué cuenta:** solo los intentos fallidos (401), en una ventana deslizante de 1 minuto: **5 por IP** y **10 por usuario**. La IP frena a quien prueba muchas combinaciones; el usuario frena un ataque repartido entre muchas IP contra una misma cuenta (de ahí que el tope por usuario sea mayor: un usuario legítimo que se equivoca no debería bloquear a otros, pero tampoco hay que permitir miles de intentos). Los 400 de validación no cuentan.
+- **Login correcto:** reinicia los contadores de esa IP y de ese usuario, así que los usuarios legítimos y los e2e (que solo hacen logins correctos) nunca llegan al límite.
+- **Al bloquear:** `429 Too Many Requests` con `Retry-After` (segundos, redondeados hacia arriba) y el mismo dato en el cuerpo (`retryAfterSeconds`). Bloqueado, ni siquiera se comprueba la contraseña: un 200 con la clave correcta le diría al atacante que acertó. Los intentos rechazados no alargan el bloqueo. `Retry-After` va en `Access-Control-Expose-Headers` para que el frontend pueda leerlo; el login muestra «Demasiados intentos fallidos. Espera N s…».
+- **Usuario normalizado:** sin espacios en los bordes y en minúsculas, para que «Admin» no esquive el límite de «admin».
+- **Configurable** (`LOGIN_RATE_LIMIT_WINDOW`, `LOGIN_MAX_FAILURES_PER_IP`, `LOGIN_MAX_FAILURES_PER_USERNAME`) y con reloj inyectable para probarlo sin esperas.
+- **IP real:** `server.forward-headers-strategy=native`. Tomcat solo confía en `X-Forwarded-For` si la petición llega de un proxy interno (loopback, redes privadas), y toma la IP más a la derecha que no es de confianza, que es la que añade Render. Un cliente que falsee la cabecera desde fuera no cambia su IP. En local, desde loopback, sí se puede falsear; no importa porque el límite por usuario sigue aplicando.
+- **Límites conocidos, aceptados:**
+  - El estado está en memoria: se pierde al reiniciar y no se comparte entre instancias. Sirve para una sola instancia (la demo); con varias habría que moverlo a un almacén compartido.
+  - Quien tenga una cuenta válida puede reiniciar su contador de IP haciendo un login correcto entre intentos fallidos. Lo acota el límite por usuario cuando ataca una cuenta concreta; un ataque repartido entre muchos usuarios desde una IP con una cuenta propia quedaría como el límite por IP lo permita.
+  - Para que un atacante que inventa usuarios no haga crecer la memoria, se siguen como máximo 10.000 claves por tipo; con la tabla llena (tras purgar las caducadas) las claves nuevas no se registran y solo actúa el otro contador.
+
 ### Swagger UI público en la demo
 
 - `/swagger-ui/**` y `/v3/api-docs/**` son públicos (`permitAll`), también en el perfil `demo`. Es una decisión deliberada: la especificación describe una API que no esconde nada por no publicarla (la seguridad está en la autenticación, no en el desconocimiento), y para el evaluador de la prueba técnica poder explorarla y probarla con el botón «Authorize» tiene más valor que el riesgo, que es bajo: no hay datos reales ni secretos en la demo, y la especificación no contiene ningún valor sensible.
 - Se puede apagar sin cambiar código: `SWAGGER_ENABLED=false` desactiva la interfaz y la especificación (devuelven 404). Por defecto está activo, porque es lo que se quiere en local y en la demo; un despliegue con datos reales debería ponerlo a `false`.
 - La interfaz lleva su propia CSP (ver arriba) y, como el resto de la API, no admite ser enmarcada.
-

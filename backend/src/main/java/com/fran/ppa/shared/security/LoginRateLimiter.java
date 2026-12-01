@@ -1,0 +1,117 @@
+package com.fran.ppa.shared.security;
+
+import com.fran.ppa.shared.error.TooManyRequestsException;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+/**
+ * Freno a la fuerza bruta sobre el login. Solo cuenta los intentos fallidos, en una ventana deslizante:
+ * por IP (frena a quien prueba muchas combinaciones) y por usuario (frena un ataque repartido entre muchas
+ * IP contra una misma cuenta). Un login correcto reinicia los contadores de esa IP y de ese usuario.
+ * Estado en memoria: con una sola instancia (la demo) basta; con varias habría que compartirlo.
+ */
+@Component
+public class LoginRateLimiter {
+
+    private static final Logger log = LoggerFactory.getLogger(LoginRateLimiter.class);
+
+    /** Tope de claves en memoria: un atacante que inventa usuarios no puede hacerla crecer sin límite. */
+    static final int MAX_TRACKED_KEYS = 10_000;
+
+    private final Clock clock;
+    private final Duration window;
+    private final int maxFailuresPerIp;
+    private final int maxFailuresPerUsername;
+
+    private final Map<String, Deque<Instant>> failuresByIp = new HashMap<>();
+    private final Map<String, Deque<Instant>> failuresByUsername = new HashMap<>();
+
+    public LoginRateLimiter(
+            Clock clock,
+            @Value("${app.security.login-rate-limit.window:PT1M}") Duration window,
+            @Value("${app.security.login-rate-limit.max-failures-per-ip:5}") int maxFailuresPerIp,
+            @Value("${app.security.login-rate-limit.max-failures-per-username:10}") int maxFailuresPerUsername) {
+        this.clock = clock;
+        this.window = window;
+        this.maxFailuresPerIp = maxFailuresPerIp;
+        this.maxFailuresPerUsername = maxFailuresPerUsername;
+    }
+
+    /** Lanza {@link TooManyRequestsException} si la IP o el usuario han agotado sus intentos fallidos. */
+    public synchronized void checkAllowed(String ip, String username) {
+        var now = clock.instant();
+        var byIp = retryAfter(failuresByIp.get(ip), maxFailuresPerIp, now);
+        var byUser = retryAfter(failuresByUsername.get(normalize(username)), maxFailuresPerUsername, now);
+        var wait = byIp.compareTo(byUser) >= 0 ? byIp : byUser;
+        if (!wait.isZero()) {
+            log.warn("Login bloqueado por exceso de intentos fallidos desde {} (reintento en {} s)", ip, wait.toSeconds());
+            throw new TooManyRequestsException(wait);
+        }
+    }
+
+    public synchronized void recordFailure(String ip, String username) {
+        var now = clock.instant();
+        record(failuresByIp, ip, now);
+        record(failuresByUsername, normalize(username), now);
+    }
+
+    /** El usuario legítimo ha entrado: empieza de cero para esta IP y este usuario. */
+    public synchronized void recordSuccess(String ip, String username) {
+        failuresByIp.remove(ip);
+        failuresByUsername.remove(normalize(username));
+    }
+
+    /** Solo para tests: olvida todos los intentos. */
+    synchronized void reset() {
+        failuresByIp.clear();
+        failuresByUsername.clear();
+    }
+
+    private Duration retryAfter(Deque<Instant> failures, int max, Instant now) {
+        if (failures == null) return Duration.ZERO;
+        dropExpired(failures, now);
+        if (failures.size() < max) return Duration.ZERO;
+        // Se libera un hueco cuando caduca el fallo más antiguo de la ventana.
+        return Duration.between(now, failures.peekFirst().plus(window));
+    }
+
+    private void record(Map<String, Deque<Instant>> byKey, String key, Instant now) {
+        var failures = byKey.get(key);
+        if (failures == null) {
+            if (byKey.size() >= MAX_TRACKED_KEYS) purgeExpired(byKey, now);
+            // Sigue lleno: la clave nueva no se registra (el contador de la otra dimensión sigue frenando).
+            if (byKey.size() >= MAX_TRACKED_KEYS) return;
+            failures = new ArrayDeque<>();
+            byKey.put(key, failures);
+        }
+        dropExpired(failures, now);
+        failures.addLast(now);
+    }
+
+    private void dropExpired(Deque<Instant> failures, Instant now) {
+        var limit = now.minus(window);
+        while (!failures.isEmpty() && !failures.peekFirst().isAfter(limit)) failures.removeFirst();
+    }
+
+    private void purgeExpired(Map<String, Deque<Instant>> byKey, Instant now) {
+        byKey.values().removeIf(failures -> {
+            dropExpired(failures, now);
+            return failures.isEmpty();
+        });
+    }
+
+    /** El usuario se compara sin distinguir mayúsculas ni espacios en los bordes: «Admin» no evita el límite de «admin». */
+    private static String normalize(String username) {
+        return username.strip().toLowerCase(Locale.ROOT);
+    }
+}

@@ -5,7 +5,7 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute } from '@angular/router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { of, throwError } from 'rxjs';
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { LoginPage } from './login.page';
 import { AuthService } from '../../core/auth/auth.service';
 
@@ -171,6 +171,45 @@ describe('LoginPage', () => {
       fill(el, 'input-password', 'y');
       await submit(fixture);
       expect(el.querySelector('[data-testid="login-form-error"]')).toBeNull();
+    });
+  });
+
+  describe('demasiados intentos (429)', () => {
+    const tooMany = (headers?: HttpHeaders, error?: unknown) =>
+      new HttpErrorResponse({ status: 429, headers, error });
+
+    it('muestra los segundos de Retry-After y no «credenciales incorrectas»', async () => {
+      const { fixture, el } = await setup(tooMany(new HttpHeaders({ 'Retry-After': '42' })));
+      fill(el, 'input-username', 'admin');
+      fill(el, 'input-password', 'x');
+      await submit(fixture);
+
+      expect(el.querySelector('[data-testid="login-form-error"]')?.textContent).toContain(
+        'Espera 42 s',
+      );
+      expect(el.querySelector('[data-testid="login-error"]')).toBeNull();
+    });
+
+    it('sin cabecera usa los segundos del cuerpo', async () => {
+      const { fixture, el } = await setup(tooMany(undefined, { retryAfterSeconds: 17 }));
+      fill(el, 'input-username', 'admin');
+      fill(el, 'input-password', 'x');
+      await submit(fixture);
+
+      expect(el.querySelector('[data-testid="login-form-error"]')?.textContent).toContain(
+        'Espera 17 s',
+      );
+    });
+
+    it('sin cabecera ni cuerpo avisa sin inventar segundos', async () => {
+      const { fixture, el } = await setup(tooMany(new HttpHeaders({ 'Retry-After': 'abc' })));
+      fill(el, 'input-username', 'admin');
+      fill(el, 'input-password', 'x');
+      await submit(fixture);
+
+      const text = el.querySelector('[data-testid="login-form-error"]')?.textContent ?? '';
+      expect(text).toContain('Espera un momento');
+      expect(text).not.toMatch(/\d/);
     });
   });
 });

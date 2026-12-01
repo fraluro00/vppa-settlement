@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fran.ppa.notifications.infrastructure.NotificationStreamController;
+import com.fran.ppa.shared.config.ClockConfig;
 import com.fran.ppa.shared.web.GlobalExceptionHandler;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,7 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
 /** Las cabeceras de seguridad salen en todas las respuestas de la API, también en las de error. */
 @WebMvcTest({AuthController.class, NotificationStreamController.class, SecurityHeadersTest.RutasDeApoyo.class})
 @Import({SecurityConfig.class, GlobalExceptionHandler.class, InMemoryUserConfig.class, AuthService.class,
-        SecurityHeadersTest.RutasDeApoyo.class})
+        LoginRateLimiter.class, ClockConfig.class, SecurityHeadersTest.RutasDeApoyo.class})
 class SecurityHeadersTest {
 
     /** Respuestas de prueba: un recurso autenticado, uno solo de ADMIN y las rutas públicas de Swagger. */
