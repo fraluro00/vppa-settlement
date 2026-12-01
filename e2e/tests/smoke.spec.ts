@@ -1,8 +1,17 @@
-import { test } from '@playwright/test';
-import { DashboardPage } from '../pages/dashboard.page';
+import { expect, test } from '@playwright/test';
+import { LoginPage } from '../pages/login.page';
+import { PricesPage } from '../pages/prices.page';
+import { ADMIN, HEALTH, backendIsUp } from '../support/api';
 
-test('el panel carga', async ({ page }) => {
-  const dashboard = new DashboardPage(page);
-  await dashboard.open();
-  await dashboard.expectLoaded();
+test('sin sesión se pide iniciar sesión y, tras entrar, carga la pantalla de precios', async ({
+  page,
+  request,
+}) => {
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/login/);
+
+  test.skip(!(await backendIsUp(request)), `Backend no disponible en ${HEALTH}: arranca el stack local (ver README)`);
+
+  await new LoginPage(page).login(ADMIN.user, ADMIN.pass);
+  await new PricesPage(page).expectLoaded();
 });

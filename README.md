@@ -57,8 +57,8 @@ cd e2e && npx playwright test alerts-live
 Inicia sesión como `admin`, crea una alerta con umbral 250,07 €/MWh, ingiere la fecha fija `2025-01-15` y espera el toast «… pico 282,34 €/MWh» y la fila nueva en el historial, todo por el stream SSE con la cabecera `Authorization`. Al terminar borra la alerta (y sus avisos). Un segundo test comprueba que, al caducar la sesión, el stream se cierra y la app vuelve al login.
 
 - Ingerir `2025-01-15` guarda en tu base local los 24 precios sintéticos de ese día (no coincide con datos reales; el resto de días no se toca).
-- Usa `admin` porque no suele tener alertas propias: su historial solo contiene lo que crea el test.
-- Se salta solo si no hay backend en `localhost:8080` o si se define `BASE_URL` (despliegue). Si el backend no usa el stub, falla con un mensaje que lo indica.
+- Localiza sus avisos por el id de su alerta (no depende de que estén en la primera página del historial) y usa `admin` para no mezclarse con las alertas de otros usuarios.
+- `alerts-live` se salta solo si no hay backend en `localhost:8080` o si se define `BASE_URL` (despliegue); el smoke test (`smoke.spec.ts`) comprueba el login y la pantalla de precios y también se salta sin backend. Si el backend no usa el stub, `alerts-live` falla con un mensaje que lo indica.
 - Variables: `API_URL`, `E2E_ADMIN_USER`/`E2E_ADMIN_PASSWORD`, `E2E_VIEWER_USER`/`E2E_VIEWER_PASSWORD`.
 
 ### Plan B de la demo si REE falla

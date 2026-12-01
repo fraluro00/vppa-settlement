@@ -1,15 +1,12 @@
 import { APIRequestContext, Page, Request, expect, test } from '@playwright/test';
 import { AlertsPage } from '../pages/alerts.page';
 import { LoginPage } from '../pages/login.page';
+import { ADMIN, API, HEALTH, VIEWER, backendIsUp, tokenFor } from '../support/api';
 
 /**
  * Aviso de alerta en vivo por SSE. Necesita el stack local (docker compose + backend + frontend) con el
  * backend apuntando al stub de REE: APP_REE_BASE_URL=http://localhost:9099 (ver README, «Stub de REE»).
  */
-const API = process.env.API_URL ?? 'http://localhost:8080/api/v1';
-const HEALTH = API.replace(/\/api\/v1$/, '/actuator/health');
-const VIEWER = { user: process.env.E2E_VIEWER_USER ?? 'viewer', pass: process.env.E2E_VIEWER_PASSWORD ?? 'viewer' };
-const ADMIN = { user: process.env.E2E_ADMIN_USER ?? 'admin', pass: process.env.E2E_ADMIN_PASSWORD ?? 'admin' };
 
 // Fecha fija que no coincide con datos reales de la base local; el stub sirve siempre la misma curva.
 const STUB_DATE = '2025-01-15';
@@ -26,30 +23,46 @@ let backendUp = false;
 const isStream = (r: Request) => r.method() === 'GET' && r.url().includes('/notifications/stream');
 
 test.beforeAll(async ({ request }) => {
-  backendUp = await request
-    .get(HEALTH)
-    .then((r) => r.ok())
-    .catch(() => false);
+  backendUp = await backendIsUp(request);
 });
 
-async function tokenFor(request: APIRequestContext, who: { user: string; pass: string }) {
-  const res = await request.post(`${API}/auth/login`, {
-    data: { username: who.user, password: who.pass },
-  });
-  expect(res.ok(), `login de ${who.user}`).toBe(true);
-  return ((await res.json()) as { token: string }).token;
+type Alert = { id: string; thresholdEurMwh: number };
+type Notification = { alertId: string; hour: string; priceEurMwh: number; direction: string };
+
+const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+/** Las alertas de prueba del usuario (las que tienen el umbral de este test). */
+async function testAlerts(request: APIRequestContext, token: string): Promise<Alert[]> {
+  const res = await request.get(`${API}/alerts?size=100`, { headers: bearer(token) });
+  const { content } = (await res.json()) as { content: Alert[] };
+  return content.filter((a) => a.thresholdEurMwh === Number(THRESHOLD));
 }
 
-/** Borra las alertas de prueba del usuario (también sus avisos, por cascada). */
+/** Borra las alertas de prueba (y, por cascada, sus avisos). */
 async function deleteTestAlerts(request: APIRequestContext, token: string) {
-  const headers = { Authorization: `Bearer ${token}` };
-  const res = await request.get(`${API}/alerts?size=100`, { headers });
-  const { content } = (await res.json()) as {
-    content: { id: string; thresholdEurMwh: number }[];
-  };
-  for (const alert of content.filter((a) => a.thresholdEurMwh === Number(THRESHOLD))) {
-    await request.delete(`${API}/alerts/${alert.id}`, { headers });
+  for (const alert of await testAlerts(request, token)) {
+    await request.delete(`${API}/alerts/${alert.id}`, { headers: bearer(token) });
   }
+}
+
+/** Todos los avisos de una alerta, recorriendo las páginas de la API. */
+async function notificationsOf(request: APIRequestContext, token: string, alertId: string) {
+  const found: Notification[] = [];
+  for (let page = 0; ; page++) {
+    const res = await request.get(`${API}/alerts/notifications?page=${page}&size=100`, {
+      headers: bearer(token),
+    });
+    const body = (await res.json()) as { content: Notification[]; totalPages: number };
+    found.push(...body.content.filter((n) => n.alertId === alertId));
+    if (page + 1 >= body.totalPages) return found;
+  }
+}
+
+/** Token que la app guardó en sessionStorage al iniciar sesión. */
+async function bearerOf(page: Page): Promise<string> {
+  return page.evaluate(
+    () => (JSON.parse(sessionStorage.getItem('auth') ?? '{}') as { token?: string }).token ?? '',
+  );
 }
 
 test.describe('stream de avisos', () => {
@@ -60,7 +73,7 @@ test.describe('stream de avisos', () => {
   });
 
   test('el aviso de alerta llega en vivo tras iniciar sesión', async ({ page, request }) => {
-    // admin no tiene alertas propias: su historial solo contiene lo que crea este test.
+    // admin no tiene alertas propias, así que no se mezcla con las de otros usuarios.
     const token = await tokenFor(request, ADMIN);
     await deleteTestAlerts(request, token); // restos de una ejecución anterior fallida
 
@@ -78,16 +91,19 @@ test.describe('stream de avisos', () => {
       // Se navega desde el menú (sin recargar) para no cortar el stream que acaba de abrirse.
       const alerts = new AlertsPage(page);
       await alerts.openFromNav();
+      const totalBefore = await alerts.notificationsTotal();
+
       await alerts.createAlert(THRESHOLD, 'ABOVE');
       await expect(alerts.alertRow(THRESHOLD_LABEL)).toBeVisible();
+      const [mine] = await testAlerts(request, token);
 
       // La ingesta de la fecha del stub dispara la alerta; el aviso llega por el stream abierto.
       const ingest = await request.post(`${API}/prices/ingest?date=${STUB_DATE}`, {
-        headers: { Authorization: `Bearer ${token}` },
+        headers: bearer(token),
       });
       expect(ingest.ok()).toBe(true);
       const prices = await request.get(`${API}/prices?from=${STUB_DATE}&to=${STUB_DATE}`, {
-        headers: { Authorization: `Bearer ${token}` },
+        headers: bearer(token),
       });
       expect(
         (await prices.json()).some((p: { priceEurMwh: number }) => p.priceEurMwh === 282.34),
@@ -98,9 +114,30 @@ test.describe('stream de avisos', () => {
         'pico 282,34 €/MWh',
         { timeout: 20_000 },
       );
-      // Y el historial se actualiza solo, sin recargar la página.
-      await expect(alerts.notificationRow(`Por encima (≥) ${THRESHOLD_LABEL}`).first()).toBeVisible();
-      await expect(alerts.notificationRow('15/01/2025 18:00')).toHaveCount(1);
+
+      // Los avisos de ESTA alerta (por su id): las 18:00 y las 19:00 de la curva, y solo esas.
+      const received = await notificationsOf(request, token, mine.id);
+      expect(
+        received
+          .map((n) => [Date.parse(n.hour), n.priceEurMwh, n.direction])
+          .sort((a, b) => Number(a[0]) - Number(b[0])),
+      ).toEqual([
+        [Date.parse('2025-01-15T18:00:00+01:00'), 282.34, 'ABOVE'],
+        [Date.parse('2025-01-15T19:00:00+01:00'), 261.88, 'ABOVE'],
+      ]);
+
+      // El historial se actualiza solo, sin recargar: su total crece en, al menos, los 2 avisos de esta alerta.
+      await expect
+        .poll(() => alerts.notificationsTotal(), { timeout: 10_000 })
+        .toBeGreaterThanOrEqual(totalBefore + 2);
+
+      // Y la fila de esta alerta está en el historial, esté en la página que esté.
+      const row = await alerts.findNotificationRow(
+        '15/01/2025 18:00',
+        `Por encima (≥) ${THRESHOLD_LABEL}`,
+      );
+      await expect(row).toBeVisible();
+      await expect(row).toContainText('282,34 €/MWh');
     } finally {
       await deleteTestAlerts(request, token);
     }
@@ -131,8 +168,3 @@ test.describe('stream de avisos', () => {
     await expect.poll(() => aborted.length, { timeout: 5_000 }).toBeGreaterThan(0);
   });
 });
-
-/** Token que la app guardó en sessionStorage al iniciar sesión. */
-async function bearerOf(page: Page): Promise<string> {
-  return page.evaluate(() => (JSON.parse(sessionStorage.getItem('auth') ?? '{}') as { token?: string }).token ?? '');
-}
