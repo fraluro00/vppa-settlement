@@ -29,6 +29,14 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.header.HeaderWriter;
+import org.springframework.security.web.header.writers.ContentSecurityPolicyHeaderWriter;
+import org.springframework.security.web.header.writers.DelegatingRequestMatcherHeaderWriter;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.NegatedRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -36,6 +44,18 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 /** API sin estado protegida con JWT HS256. Roles ADMIN y VIEWER en memoria. */
 @Configuration
 public class SecurityConfig {
+
+    /** CSP de la API: devuelve JSON y streams, nunca un documento que cargue nada, así que no se permite nada. */
+    static final String API_CSP =
+            "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+
+    /**
+     * CSP de la interfaz de Swagger (que sí es un documento): solo recursos propios; los estilos en línea
+     * son los que Swagger UI inserta al arrancar.
+     */
+    static final String SWAGGER_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+            + "img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; "
+            + "frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
 
     private static final ObjectMapper PROBLEM_DETAIL_MAPPER = new ObjectMapper()
             .registerModule(new JavaTimeModule())
@@ -58,10 +78,32 @@ public class SecurityConfig {
             // Resolver por defecto: el JWT solo se acepta en la cabecera Authorization (nunca en la URL).
             .oauth2ResourceServer(oauth -> oauth
                     .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())))
+            .headers(headers -> headers
+                // Valores por defecto de Spring Security, declarados para que quitarlos sea una decisión y no un descuido.
+                .contentTypeOptions(Customizer.withDefaults())
+                .cacheControl(Customizer.withDefaults())
+                .frameOptions(frame -> frame.deny())
+                .referrerPolicy(referrer -> referrer.policy(ReferrerPolicy.NO_REFERRER))
+                .addHeaderWriter(contentSecurityPolicy(API_CSP, SWAGGER_CSP)))
             .exceptionHandling(ex -> ex
                 .authenticationEntryPoint((req, res, e) -> writeProblemDetail(res, HttpStatus.UNAUTHORIZED))
                 .accessDeniedHandler((req, res, e) -> writeProblemDetail(res, HttpStatus.FORBIDDEN)));
         return http.build();
+    }
+
+    /** CSP estricta en toda la API y la de Swagger solo en las rutas de su interfaz. */
+    private static HeaderWriter contentSecurityPolicy(String apiPolicy, String swaggerPolicy) {
+        var swaggerUi = PathPatternRequestMatcher.withDefaults();
+        RequestMatcher swagger = new OrRequestMatcher(
+                swaggerUi.matcher("/swagger-ui/**"), swaggerUi.matcher("/swagger-ui.html"));
+        HeaderWriter forSwagger = new DelegatingRequestMatcherHeaderWriter(
+                swagger, new ContentSecurityPolicyHeaderWriter(swaggerPolicy));
+        HeaderWriter forApi = new DelegatingRequestMatcherHeaderWriter(
+                new NegatedRequestMatcher(swagger), new ContentSecurityPolicyHeaderWriter(apiPolicy));
+        return (request, response) -> {
+            forSwagger.writeHeaders(request, response);
+            forApi.writeHeaders(request, response);
+        };
     }
 
     @Bean
@@ -113,6 +155,7 @@ public class SecurityConfig {
         var pd = ProblemDetail.forStatus(status);
         response.setStatus(status.value());
         response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+        response.setCharacterEncoding(StandardCharsets.UTF_8); // por defecto saldría ISO-8859-1
         PROBLEM_DETAIL_MAPPER.writeValue(response.getWriter(), pd);
     }
 }
