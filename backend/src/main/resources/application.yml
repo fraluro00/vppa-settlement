@@ -29,6 +29,8 @@ app:
   ingestion:
     cron: "0 30 14 * * *"   # OMIE publica el precio del día siguiente sobre las 13:00
     retry-backoff: 2s
+  sse:
+    heartbeat-interval: PT20S   # comentario «: ping» para que Render no corte el stream por inactividad
   cors:
     allowed-origins: ${CORS_ORIGINS:http://localhost:4200}
   security:
