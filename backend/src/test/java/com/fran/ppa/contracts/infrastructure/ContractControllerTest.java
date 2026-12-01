@@ -146,4 +146,60 @@ class ContractControllerTest {
                 .andExpect(jsonPath("$.errors[0].field").exists())
                 .andExpect(jsonPath("$.errors[0].message").exists());
     }
+
+    // ── Tamaño de la contraparte (VARCHAR(120)) ───────────────────────────────
+
+    private static String bodyConContraparte(String contraparte) {
+        return BODY.replace("\"counterparty\":\"Acme\"", "\"counterparty\":\"" + contraparte + "\"");
+    }
+
+    @Test
+    void creaContratoDevuelve400SiLaContraparteSupera120Caracteres() throws Exception {
+        mvc.perform(post("/api/v1/contracts").with(jwt().authorities(ADMIN))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(bodyConContraparte("a".repeat(121))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("counterparty"))
+                .andExpect(jsonPath("$.errors[0].message").value("no puede superar 120 caracteres"));
+    }
+
+    @Test
+    void creaContratoAceptaUnaContraparteDeExactamente120Caracteres() throws Exception {
+        when(createUseCase.create(any())).thenReturn(contrato());
+
+        mvc.perform(post("/api/v1/contracts").with(jwt().authorities(ADMIN))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(bodyConContraparte("a".repeat(120))))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void laContraparteSeLimitaPorCaracteresNoPorBytes() throws Exception {
+        // La columna es VARCHAR(120): 120 caracteres con acentos (240 bytes) caben en la base.
+        when(createUseCase.create(any())).thenReturn(contrato());
+
+        mvc.perform(post("/api/v1/contracts").with(jwt().authorities(ADMIN))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(bodyConContraparte("é".repeat(120))))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void actualizaContratoDevuelve400SiLaContraparteSupera120Caracteres() throws Exception {
+        mvc.perform(put("/api/v1/contracts/" + ID).with(jwt().authorities(ADMIN))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(bodyConContraparte("a".repeat(121))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("counterparty"));
+    }
+
+    @Test
+    void actualizaContratoAceptaUnaContraparteDeExactamente120Caracteres() throws Exception {
+        when(updateUseCase.update(any(), any())).thenReturn(contrato());
+
+        mvc.perform(put("/api/v1/contracts/" + ID).with(jwt().authorities(ADMIN))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(bodyConContraparte("a".repeat(120))))
+                .andExpect(status().isOk());
+    }
 }

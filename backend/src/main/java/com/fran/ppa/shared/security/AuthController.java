@@ -1,10 +1,12 @@
 package com.fran.ppa.shared.security;
 
 import com.fran.ppa.shared.security.AuthService.LoginResponse;
+import com.fran.ppa.shared.validation.MaxUtf8Bytes;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -27,5 +29,11 @@ public class AuthController {
         return authService.login(req.username(), req.password());
     }
 
-    record LoginRequest(@NotBlank String username, @NotBlank String password) {}
+    /** bcrypt solo usa los 72 primeros bytes de la contraseña: se limita por bytes UTF-8, no por caracteres. */
+    static final int PASSWORD_MAX_BYTES = 72;
+    static final int USERNAME_MAX_CHARS = 64;
+
+    record LoginRequest(
+            @NotBlank @Size(max = USERNAME_MAX_CHARS, message = "no puede superar {max} caracteres") String username,
+            @NotBlank @MaxUtf8Bytes(PASSWORD_MAX_BYTES) String password) {}
 }

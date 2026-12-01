@@ -13,8 +13,12 @@
           formControlName="username"
           type="text"
           autocomplete="username"
+          [attr.maxlength]="usernameMaxLength"
           data-testid="input-username"
         />
+        @if (form.controls.username.errors?.['serverError']; as msg) {
+          <p class="field-error" data-testid="error-username">{{ msg }}</p>
+        }
       </div>
 
       <div class="field">
@@ -26,14 +30,22 @@
           formControlName="password"
           type="password"
           autocomplete="current-password"
+          [attr.maxlength]="passwordMaxLength"
           data-testid="input-password"
         />
+        @if (form.controls.password.errors?.['serverError']; as msg) {
+          <p class="field-error" data-testid="error-password">{{ msg }}</p>
+        }
       </div>
 
       @if (showError()) {
         <p class="login-error" role="alert" data-testid="login-error">
           Usuario o contraseña incorrectos
         </p>
+      }
+
+      @if (formError(); as msg) {
+        <p class="login-error" role="alert" data-testid="login-form-error">{{ msg }}</p>
       }
 
       <button
