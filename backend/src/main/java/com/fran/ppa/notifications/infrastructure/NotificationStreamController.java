@@ -4,12 +4,16 @@ import java.io.IOException;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
+import org.springframework.context.event.ContextClosedEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 /** Canal SSE: el panel Angular se suscribe y recibe eventos de precio y liquidación. */
@@ -23,14 +27,57 @@ public class NotificationStreamController {
 
     final CopyOnWriteArrayList<Subscriber> subscribers = new CopyOnWriteArrayList<>();
 
+    /** Se activa al empezar el apagado: las suscripciones nuevas se rechazan con 503. */
+    private volatile boolean shuttingDown;
+
     @GetMapping(path = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter stream(Authentication auth) {
+        // Un cliente que reconecta nada más cerrarle el stream puede llegar antes de que Tomcat deje de
+        // aceptar conexiones: con un 503 sigue en «reconectando» y no cree haber recuperado el servicio.
+        if (shuttingDown) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "El servidor se está apagando");
+        }
         var emitter = new SseEmitter(SSE_TIMEOUT_MS);
         var authorities = auth.getAuthorities().stream()
                 .map(GrantedAuthority::getAuthority)
                 .collect(Collectors.toUnmodifiableSet());
         register(auth.getName(), authorities, emitter);
+        sendConnected(emitter);
+        // Carrera mínima: el apagado empezó entre la comprobación de arriba y el registro.
+        if (shuttingDown) emitter.complete();
         return emitter;
+    }
+
+    /**
+     * Al empezar el apagado se completan todos los streams. El apagado ordenado de Spring espera a que
+     * terminen las peticiones en curso (hasta 30 s) y un stream SSE no termina nunca por sí solo: sin esto,
+     * parar el backend se queda esperando y los clientes tardan en enterarse. Se hace en
+     * {@link ContextClosedEvent} y no en un {@code @PreDestroy}, que llegaría después de esa espera.
+     * Los clientes ven el cierre y reconectan solos; mientras dura el apagado se les rechaza con 503.
+     */
+    @EventListener(ContextClosedEvent.class)
+    public void onContextClosed() {
+        shuttingDown = true;
+        for (var sub : subscribers) {
+            try {
+                sub.emitter().complete();
+            } catch (RuntimeException e) {
+                // Un emitter ya roto no debe impedir cerrar el resto.
+            }
+        }
+        subscribers.clear();
+    }
+
+    /**
+     * Comentario inicial («: connected»): obliga a enviar ya las cabeceras. Sin él, Spring no responde
+     * hasta la primera escritura (hasta 20 s, el primer latido) y el cliente no sabría que está conectado.
+     */
+    private void sendConnected(SseEmitter emitter) {
+        try {
+            emitter.send(SseEmitter.event().comment(" connected"));
+        } catch (IOException | IllegalStateException e) {
+            // Si el cliente ya se ha ido, el emitter se limpia por sus callbacks.
+        }
     }
 
     void register(String username, Set<String> authorities, SseEmitter emitter) {
@@ -54,6 +101,21 @@ public class NotificationStreamController {
         for (var sub : subscribers) {
             if (sub.authorities().contains(role)) {
                 send(sub, eventName, payload);
+            }
+        }
+    }
+
+    /**
+     * Manda un comentario SSE («: ping») a todos los suscriptores. Lo invoca {@link SseHeartbeat} cada
+     * ~20 s: los clientes lo ignoran, pero evita que proxies como Render cierren por inactividad un stream
+     * sin eventos y permite detectar antes las conexiones muertas.
+     */
+    public void heartbeat() {
+        for (var sub : subscribers) {
+            try {
+                sub.emitter().send(SseEmitter.event().comment(" ping"));
+            } catch (IOException | IllegalStateException e) {
+                subscribers.remove(sub);
             }
         }
     }

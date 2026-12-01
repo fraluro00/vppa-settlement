@@ -29,6 +29,12 @@ app:
   ingestion:
     cron: "0 30 14 * * *"   # OMIE publica el precio del día siguiente sobre las 13:00
     retry-backoff: 2s
+  sse:
+    # Comentario «: ping» para que Render no corte el stream por inactividad. El cliente da la conexión por
+    # muerta tras 65 s sin recibir nada (SILENCE_TIMEOUT_MS en el frontend): este intervalo debe ser menor
+    # que un tercio de ese tiempo (≤ 21 s) o el cliente reconectará sin parar.
+    heartbeat-interval: PT20S
+    heartbeat-pool-size: 4      # hilos del planificador propio del latido
   cors:
     allowed-origins: ${CORS_ORIGINS:http://localhost:4200}
   security:

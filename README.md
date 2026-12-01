@@ -29,6 +29,7 @@ cd backend && ./mvnw test
 cd frontend && npm test
 cd e2e && npm install && npx playwright install chromium && npx playwright test
 ```
+El test de avisos en vivo (`alerts-live`) necesita el stack local y el stub de REE: ver [Stub de REE](#stub-de-ree-e2e-y-plan-b-de-la-demo).
 
 ## Estructura
 - `backend/` · Spring Boot, módulos `contracts`, `prices`, `settlement`, `notifications`.
@@ -36,6 +37,34 @@ cd e2e && npm install && npx playwright install chromium && npx playwright test
 - `e2e/` · Playwright con page objects.
 - `docs/adr/` · decisiones de arquitectura.
 - `.claude/` · reglas, comandos, skill, agentes y hook para Claude Code (ver `CLAUDE.md`).
+
+## Stub de REE (e2e y plan B de la demo)
+`e2e/fixtures/ree-stub.mjs` imita la API de precios de REE (`apidatos.ree.es`) sin dependencias: sirve 24 precios sintéticos por día (valle de 85,77 €/MWh y pico de 282,34 €/MWh a las 18:00), para cualquier fecha. Sirve para el test e2e de avisos en vivo y como plan B de la demo si REE falla.
+
+### Arrancar el stack con el stub
+```bash
+docker compose up -d
+node e2e/fixtures/ree-stub.mjs                       # http://localhost:9099 (REE_STUB_PORT para cambiar el puerto)
+cd backend && APP_REE_BASE_URL=http://localhost:9099 ./mvnw spring-boot:run
+cd frontend && npm start
+```
+Con el backend así, la ingesta (`POST /api/v1/prices/ingest?date=YYYY-MM-DD`, solo ADMIN, o el job diario) lee del stub en lugar de REE. Los precios son sintéticos: indícalo si lo usas en la demo.
+
+### Test e2e de avisos en vivo
+```bash
+cd e2e && npx playwright test alerts-live
+```
+Inicia sesión como `admin`, crea una alerta con umbral 250,07 €/MWh, ingiere la fecha fija `2025-01-15` y espera el toast «… pico 282,34 €/MWh» y la fila nueva en el historial, todo por el stream SSE con la cabecera `Authorization`. Al terminar borra la alerta (y sus avisos). Un segundo test comprueba que, al caducar la sesión, el stream se cierra y la app vuelve al login.
+
+- Ingerir `2025-01-15` guarda en tu base local los 24 precios sintéticos de ese día (no coincide con datos reales; el resto de días no se toca).
+- Localiza sus avisos por el id de su alerta (no depende de que estén en la primera página del historial) y usa `admin` para no mezclarse con las alertas de otros usuarios.
+- `alerts-live` se salta solo si no hay backend en `localhost:8080` o si se define `BASE_URL` (despliegue); el smoke test (`smoke.spec.ts`) comprueba el login y la pantalla de precios y también se salta sin backend. Si el backend no usa el stub, `alerts-live` falla con un mensaje que lo indica.
+- Variables: `API_URL`, `E2E_ADMIN_USER`/`E2E_ADMIN_PASSWORD`, `E2E_VIEWER_USER`/`E2E_VIEWER_PASSWORD`.
+
+### Plan B de la demo si REE falla
+1. **En local:** el arranque de arriba y, con el backend ya levantado, ingerir el día a mostrar:
+   `curl -X POST -H "Authorization: Bearer <token de admin>" "http://localhost:8080/api/v1/prices/ingest?date=2026-12-01"`.
+2. **En Render:** define `APP_REE_BASE_URL` en el servicio con una URL pública del stub (por ejemplo, un túnel hacia tu máquina: `cloudflared tunnel --url http://localhost:9099`), reinicia y lanza la ingesta como arriba contra la URL del backend. Para volver a REE, quita la variable y reinicia.
 
 ## Limitaciones conocidas
 - El selector de contratos de la pantalla de liquidaciones carga solo los 100 primeros (tope de página del backend); a partir de ahí, el resto no aparece.

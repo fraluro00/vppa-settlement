@@ -2,8 +2,11 @@ import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Observable, of, throwError } from 'rxjs';
+import { Observable, Subject, of, throwError } from 'rxjs';
 import { MAX_PAGE_SIZE } from '../../core/pagination/page-limits';
+import { LIVE_REFRESH_DEBOUNCE_MS } from '../../core/sse/live-notifications.service';
+import { StreamEvent } from '../../core/sse/notification-events';
+import { NotificationStreamService } from '../../core/sse/notification-stream.service';
 import { ToastService } from '../../core/toast/toast.service';
 import { AlertsService } from './alerts.service';
 import { Page } from '../../core/api/page';
@@ -71,6 +74,8 @@ async function setup(mocks: Mocks = {}) {
     delete: vi.fn(mocks.delete ?? (() => of(undefined as void))),
   };
   const toast = { success: vi.fn(), error: vi.fn() };
+  const events = new Subject<StreamEvent>();
+  const reconnected = new Subject<void>();
 
   TestBed.resetTestingModule();
   await TestBed.configureTestingModule({
@@ -80,6 +85,10 @@ async function setup(mocks: Mocks = {}) {
       provideHttpClientTesting(),
       { provide: AlertsService, useValue: svc },
       { provide: ToastService, useValue: toast },
+      {
+        provide: NotificationStreamService,
+        useValue: { events$: events.asObservable(), reconnected$: reconnected.asObservable() },
+      },
     ],
   }).compileComponents();
 
@@ -122,7 +131,22 @@ async function setup(mocks: Mocks = {}) {
     await flush();
   };
 
-  return { fixture, el, svc, toast, q, section, click, type, choose, submit, pressEscape, flush };
+  return {
+    fixture,
+    el,
+    svc,
+    toast,
+    events,
+    reconnected,
+    q,
+    section,
+    click,
+    type,
+    choose,
+    submit,
+    pressEscape,
+    flush,
+  };
 }
 
 afterEach(() => {
@@ -524,6 +548,144 @@ describe('AlertsPage', () => {
         section('notifications-section').querySelector('[data-testid="pagination-next"]'),
       );
       expect(svc.notifications).toHaveBeenLastCalledWith(1, 20);
+    });
+  });
+
+  describe('avisos en vivo', () => {
+    const alertEvent: StreamEvent = {
+      type: 'alert.triggered',
+      payload: {
+        alertId: 'a1',
+        direction: 'ABOVE',
+        thresholdEurMwh: 150,
+        triggeredHours: 2,
+        firstHour: '2026-11-30T19:00:00Z',
+        peakPrice: 282.34,
+      },
+    };
+
+    // rxjs compara con Date.now(): hay que falsear también la fecha.
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    it('al llegar un aviso recarga el historial sin sustituir la tabla por el esqueleto', async () => {
+      const pending = new Subject<Page<AlertNotification>>();
+      const notifications = vi.fn().mockReturnValueOnce(of(page([N1]))).mockReturnValue(pending);
+      const { events, svc, q, fixture } = await setup({ notifications });
+      expect(svc.notifications).toHaveBeenCalledTimes(1);
+
+      events.next(alertEvent);
+      await vi.advanceTimersByTimeAsync(LIVE_REFRESH_DEBOUNCE_MS);
+      fixture.detectChanges();
+
+      expect(svc.notifications).toHaveBeenCalledTimes(2);
+      expect(svc.notifications).toHaveBeenLastCalledWith(0, 20);
+      expect(q('notifications-table')).not.toBeNull(); // la tabla sigue visible mientras carga
+
+      pending.next(page([N_ORPHAN, N1]));
+      fixture.detectChanges();
+      expect(q('notifications-table')!.querySelectorAll('tbody tr')).toHaveLength(2);
+    });
+
+    it('una ráfaga de avisos recarga el historial una sola vez', async () => {
+      const { events, svc } = await setup();
+      events.next(alertEvent);
+      events.next(alertEvent);
+      await vi.advanceTimersByTimeAsync(200);
+      events.next(alertEvent);
+      await vi.advanceTimersByTimeAsync(LIVE_REFRESH_DEBOUNCE_MS);
+
+      expect(svc.notifications).toHaveBeenCalledTimes(2); // carga inicial + una recarga
+    });
+
+    it('no recarga si el usuario está leyendo otra página del historial', async () => {
+      const notifications = vi.fn((p: number, size: number) => of(page([N1], p, size, 45)));
+      const { events, svc, section, fixture } = await setup({ notifications });
+      (
+        section('notifications-section').querySelector(
+          '[data-testid="pagination-next"]',
+        ) as HTMLButtonElement
+      ).click();
+      await vi.advanceTimersByTimeAsync(0);
+      fixture.detectChanges();
+      expect(svc.notifications).toHaveBeenCalledTimes(2);
+
+      events.next(alertEvent);
+      await vi.advanceTimersByTimeAsync(LIVE_REFRESH_DEBOUNCE_MS);
+
+      expect(svc.notifications).toHaveBeenCalledTimes(2);
+    });
+
+    it('ignora los eventos que no son de alertas', async () => {
+      const { events, svc } = await setup();
+      events.next({
+        type: 'settlement',
+        payload: {
+          settlementId: 's1',
+          contractId: 'c1',
+          period: '2026-11',
+          amountEur: 1,
+          totalEnergyMwh: 1,
+          hoursSettled: 1,
+          expectedHours: 1,
+        },
+      });
+      await vi.advanceTimersByTimeAsync(LIVE_REFRESH_DEBOUNCE_MS);
+      expect(svc.notifications).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('reconexión del stream', () => {
+    it('al reconectar recarga en silencio la primera página del historial', async () => {
+      const pending = new Subject<Page<AlertNotification>>();
+      const notifications = vi.fn().mockReturnValueOnce(of(page([N1]))).mockReturnValue(pending);
+      const { reconnected, svc, q, fixture } = await setup({ notifications });
+      expect(svc.notifications).toHaveBeenCalledTimes(1);
+
+      reconnected.next();
+      fixture.detectChanges();
+
+      expect(svc.notifications).toHaveBeenCalledTimes(2);
+      expect(svc.notifications).toHaveBeenLastCalledWith(0, 20);
+      expect(q('notifications-table')).not.toBeNull(); // sin esqueleto mientras carga
+
+      pending.next(page([N_ORPHAN, N1]));
+      fixture.detectChanges();
+      expect(q('notifications-table')!.querySelectorAll('tbody tr')).toHaveLength(2);
+    });
+
+    it('recarga la página que el usuario está leyendo, no la primera', async () => {
+      const notifications = vi.fn((p: number, size: number) => of(page([N1], p, size, 45)));
+      const { reconnected, svc, section, click } = await setup({ notifications });
+      await click(
+        section('notifications-section').querySelector('[data-testid="pagination-next"]'),
+      );
+      expect(svc.notifications).toHaveBeenLastCalledWith(1, 20);
+
+      reconnected.next();
+
+      expect(svc.notifications).toHaveBeenCalledTimes(3);
+      expect(svc.notifications).toHaveBeenLastCalledWith(1, 20);
+    });
+
+    it('si la recarga falla, el historial muestra el error con su Reintentar', async () => {
+      const notifications = vi
+        .fn()
+        .mockReturnValueOnce(of(page([N1])))
+        .mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 500 })));
+      const { reconnected, q, fixture } = await setup({ notifications });
+
+      reconnected.next();
+      fixture.detectChanges();
+
+      expect(q('notifications-error')).not.toBeNull();
+    });
+
+    it('no recarga la tabla de alertas, que no cambia con los eventos', async () => {
+      const { reconnected, svc } = await setup();
+      const before = svc.list.mock.calls.length;
+      reconnected.next();
+      expect(svc.list.mock.calls.length).toBe(before);
     });
   });
 });

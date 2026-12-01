@@ -4,6 +4,8 @@
  * Fuentes: declaradas en angular.json > styles (no @import aquí).
  */
 
+@use 'styles/mixins' as mixins;
+
 :root {
   /* ── Paleta ─────────────────────────────────────────── */
   --color-bg: #f7f9fb;
@@ -22,6 +24,7 @@
   --color-on-header: #ffffff;
   --color-on-header-dim: rgba(255, 255, 255, 0.65); /* ~5.1:1 sobre --color-header */
   --color-primary-on-dark: #4caf7a; /* verde aclarado para bordes/acentos sobre --color-header */
+  --color-warning-on-dark: #f0b429; /* ámbar aclarado para acentos sobre --color-header (5,7:1) */
 
   /* ── Tipografía ─────────────────────────────────────── */
   --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
@@ -490,12 +493,7 @@ input[type='number'] {
 
 /* Texto solo para lectores de pantalla (cabeceras de acciones, etiquetas de iconos). */
 .visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+  @include mixins.visually-hidden;
 }
 
 .field-error {

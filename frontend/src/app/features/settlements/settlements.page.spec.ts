@@ -5,6 +5,9 @@ import { signal } from '@angular/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Observable, Subject, of, throwError } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
+import { LIVE_REFRESH_DEBOUNCE_MS } from '../../core/sse/live-notifications.service';
+import { StreamEvent } from '../../core/sse/notification-events';
+import { NotificationStreamService } from '../../core/sse/notification-stream.service';
 import { ContractsService } from '../contracts/contracts.service';
 import { Contract, ContractPage } from '../contracts/contracts.types';
 import { SettlementsService } from './settlements.service';
@@ -84,6 +87,9 @@ async function setup(
     run: vi.fn(() => opts.run ?? of({ period: '2026-10', settled: [], skipped: [] })),
   };
 
+  const events = new Subject<StreamEvent>();
+  const reconnected = new Subject<void>();
+
   TestBed.resetTestingModule();
   await TestBed.configureTestingModule({
     imports: [SettlementsPage],
@@ -93,6 +99,10 @@ async function setup(
       { provide: AuthService, useValue: makeAuth(isAdmin) },
       { provide: ContractsService, useValue: contractsSvc },
       { provide: SettlementsService, useValue: svc },
+      {
+        provide: NotificationStreamService,
+        useValue: { events$: events.asObservable(), reconnected$: reconnected.asObservable() },
+      },
     ],
   }).compileComponents();
 
@@ -100,7 +110,14 @@ async function setup(
   fixture.detectChanges();
   await fixture.whenStable();
   fixture.detectChanges();
-  return { fixture, el: fixture.nativeElement as HTMLElement, svc, contractsSvc };
+  return {
+    fixture,
+    el: fixture.nativeElement as HTMLElement,
+    svc,
+    contractsSvc,
+    events,
+    reconnected,
+  };
 }
 
 const q = (el: HTMLElement, id: string) => el.querySelector(`[data-testid="${id}"]`);
@@ -470,6 +487,119 @@ describe('SettlementsPage', () => {
 
       await clickRun(fixture);
       expect(svc.run).toHaveBeenCalledWith('2026-11');
+    });
+  });
+
+  describe('liquidaciones en vivo', () => {
+    const settlementEvent = (contractId: string): StreamEvent => ({
+      type: 'settlement',
+      payload: {
+        settlementId: 's9',
+        contractId,
+        period: '2026-11',
+        amountEur: 10,
+        totalEnergyMwh: 2,
+        hoursSettled: 744,
+        expectedHours: 744,
+      },
+    });
+
+    // rxjs compara con Date.now(): hay que falsear también la fecha.
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    it('recarga la página actual sin esqueleto cuando se liquida el contrato abierto', async () => {
+      const pending = new Subject<SettlementPage>();
+      const list = vi.fn().mockReturnValueOnce(of(settlementPage(POSITIVE))).mockReturnValue(pending);
+      const { events, svc, el, fixture } = await setup({ list });
+      expect(svc.list).toHaveBeenCalledTimes(1);
+
+      events.next(settlementEvent('c1'));
+      await vi.advanceTimersByTimeAsync(LIVE_REFRESH_DEBOUNCE_MS);
+      fixture.detectChanges();
+
+      expect(svc.list).toHaveBeenCalledTimes(2);
+      expect(svc.list).toHaveBeenLastCalledWith('c1', 0, 20);
+      expect(q(el, 'settlement-table')).not.toBeNull(); // la tabla no se sustituye por el esqueleto
+
+      pending.next(settlementPage(NEGATIVE, POSITIVE));
+      fixture.detectChanges();
+      expect(q(el, 'settlement-table')!.querySelectorAll('tbody tr')).toHaveLength(2);
+    });
+
+    it('una ráfaga de liquidaciones del contrato abierto recarga una sola vez', async () => {
+      const { events, svc } = await setup();
+      events.next(settlementEvent('c1'));
+      events.next(settlementEvent('c1'));
+      await vi.advanceTimersByTimeAsync(200);
+      events.next(settlementEvent('c1'));
+      await vi.advanceTimersByTimeAsync(LIVE_REFRESH_DEBOUNCE_MS);
+      expect(svc.list).toHaveBeenCalledTimes(2);
+    });
+
+    it('ignora las liquidaciones de otros contratos', async () => {
+      const { events, svc } = await setup();
+      events.next(settlementEvent('c2'));
+      await vi.advanceTimersByTimeAsync(LIVE_REFRESH_DEBOUNCE_MS);
+      expect(svc.list).toHaveBeenCalledTimes(1);
+    });
+
+    it('ignora los eventos de alertas', async () => {
+      const { events, svc } = await setup();
+      events.next({
+        type: 'alert.triggered',
+        payload: {
+          alertId: 'a1',
+          direction: 'ABOVE',
+          thresholdEurMwh: 1,
+          triggeredHours: 1,
+          firstHour: '2026-11-30T19:00:00Z',
+          peakPrice: 2,
+        },
+      });
+      await vi.advanceTimersByTimeAsync(LIVE_REFRESH_DEBOUNCE_MS);
+      expect(svc.list).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('reconexión del stream', () => {
+    it('al reconectar recarga la página actual sin esqueleto', async () => {
+      const pending = new Subject<SettlementPage>();
+      const list = vi.fn().mockReturnValueOnce(of(settlementPage(POSITIVE))).mockReturnValue(pending);
+      const { reconnected, svc, el, fixture } = await setup({ list });
+      expect(svc.list).toHaveBeenCalledTimes(1);
+
+      reconnected.next();
+      fixture.detectChanges();
+
+      expect(svc.list).toHaveBeenCalledTimes(2);
+      expect(svc.list).toHaveBeenLastCalledWith('c1', 0, 20);
+      expect(q(el, 'settlement-table')).not.toBeNull();
+
+      pending.next(settlementPage(NEGATIVE, POSITIVE));
+      fixture.detectChanges();
+      expect(q(el, 'settlement-table')!.querySelectorAll('tbody tr')).toHaveLength(2);
+    });
+
+    it('recarga la página que el usuario está leyendo', async () => {
+      const list = vi.fn((_id: string, p: number, size: number) =>
+        of({ content: [POSITIVE], page: p, size, totalElements: 45, totalPages: 3 }),
+      );
+      const { reconnected, svc, el, fixture } = await setup({ list });
+      (q(el, 'pagination-next') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      expect(svc.list).toHaveBeenLastCalledWith('c1', 1, 20);
+
+      reconnected.next();
+
+      expect(svc.list).toHaveBeenCalledTimes(3);
+      expect(svc.list).toHaveBeenLastCalledWith('c1', 1, 20);
+    });
+
+    it('con el stream recién abierto y sin contrato elegido no hace peticiones', async () => {
+      const { reconnected, svc } = await setup({ contracts: [] });
+      reconnected.next();
+      expect(svc.list).not.toHaveBeenCalled();
     });
   });
 });

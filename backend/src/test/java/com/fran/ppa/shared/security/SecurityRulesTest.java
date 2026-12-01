@@ -7,6 +7,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fran.ppa.contracts.application.CreateContractUseCase;
@@ -22,6 +24,7 @@ import com.fran.ppa.notifications.application.ListAlertsUseCase;
 import com.fran.ppa.notifications.domain.AlertDirection;
 import com.fran.ppa.notifications.domain.PriceAlert;
 import com.fran.ppa.notifications.infrastructure.AlertController;
+import com.fran.ppa.notifications.infrastructure.NotificationStreamController;
 import com.fran.ppa.prices.application.FindPricesUseCase;
 import com.fran.ppa.prices.application.IngestDailyPricesUseCase;
 import com.fran.ppa.prices.infrastructure.PriceController;
@@ -30,6 +33,7 @@ import com.fran.ppa.settlement.application.RunSettlementUseCase;
 import com.fran.ppa.settlement.infrastructure.SettlementController;
 import com.fran.ppa.shared.web.GlobalExceptionHandler;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -37,14 +41,21 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-@WebMvcTest({ContractController.class, PriceController.class, SettlementController.class, AlertController.class})
+@WebMvcTest({ContractController.class, PriceController.class, SettlementController.class, AlertController.class,
+        NotificationStreamController.class})
 @Import({SecurityConfig.class, GlobalExceptionHandler.class, InMemoryUserConfig.class})
 class SecurityRulesTest {
 
     @Autowired MockMvc mvc;
+    @Autowired JwtEncoder jwtEncoder;
 
     @MockitoBean CreateContractUseCase createContractUseCase;
     @MockitoBean GetContractUseCase getContractUseCase;
@@ -127,5 +138,41 @@ class SecurityRulesTest {
     void accessTokenQueryParamEnContractsDevuelve401() throws Exception {
         mvc.perform(get("/api/v1/contracts?access_token=tok"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void accessTokenValidoEnLaUrlDelStreamDevuelve401() throws Exception {
+        // Aunque el JWT sea válido y esté bien firmado, en la URL se ignora: solo vale la cabecera.
+        mvc.perform(get("/api/v1/notifications/stream?access_token=" + tokenFirmado("viewer", "VIEWER")))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void streamConTokenEnCabeceraSeAbre() throws Exception {
+        mvc.perform(get("/api/v1/notifications/stream")
+                        .header("Authorization", "Bearer " + tokenFirmado("viewer", "VIEWER"))
+                        .accept(MediaType.TEXT_EVENT_STREAM))
+                .andExpect(request().asyncStarted())
+                // El comentario inicial hace que las cabeceras y el primer byte salgan al instante.
+                .andExpect(content().string(": connected\n\n"));
+    }
+
+    @Test
+    void streamSinTokenDevuelve401() throws Exception {
+        mvc.perform(get("/api/v1/notifications/stream"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    /** JWT real firmado con la clave de la aplicación, igual que el que emite el login. */
+    private String tokenFirmado(String username, String role) {
+        var now = Instant.now();
+        var claims = JwtClaimsSet.builder()
+                .subject(username)
+                .claim("role", role)
+                .issuedAt(now)
+                .expiresAt(now.plusSeconds(3600))
+                .build();
+        var header = JwsHeader.with(MacAlgorithm.HS256).build();
+        return jwtEncoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
     }
 }

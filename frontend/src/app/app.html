@@ -10,6 +10,17 @@
       <a routerLink="/alertas" routerLinkActive="active" data-testid="nav-alertas">Alertas</a>
     </nav>
     <div class="topbar-user">
+      <span
+        class="live-status"
+        aria-live="polite"
+        data-testid="live-status"
+        [attr.data-status]="stream.status()"
+      >
+        @if (liveLabel(); as label) {
+          <span class="live-dot" aria-hidden="true"></span>
+          <span class="live-text">{{ label }}</span>
+        }
+      </span>
       <span data-testid="user-name">{{ auth.username() }}</span>
       <span class="role-badge" [class.role-badge--admin]="auth.isAdmin()" data-testid="user-role">{{
         auth.role()

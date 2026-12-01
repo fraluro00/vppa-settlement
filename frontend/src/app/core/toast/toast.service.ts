@@ -3,7 +3,7 @@ import { Injectable, signal } from '@angular/core';
 export interface Toast {
   id: number;
   message: string;
-  type: 'success' | 'error' | 'info';
+  type: 'success' | 'error' | 'info' | 'warning';
 }
 
 @Injectable({ providedIn: 'root' })
@@ -17,6 +17,10 @@ export class ToastService {
 
   info(message: string): void {
     this.add(message, 'info', 4000);
+  }
+
+  warning(message: string): void {
+    this.add(message, 'warning', 8000);
   }
 
   error(message: string): void {
