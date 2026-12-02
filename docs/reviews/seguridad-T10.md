@@ -269,3 +269,21 @@ Decisiones tomadas tras leer el informe. Lo corregido en T10 está en commits pe
 - La sección 2 y las anteriores se conservan tal como las entregó el auditor; el estado actual de cada hallazgo es el de esta sección.
 - Coste de B-4, resuelto después: con más de 3 pestañas del mismo usuario, la cerrada reconectaba y cerraba a otra, y se turnaban. Ahora el servidor avisa con un evento `replaced`; el cliente no reconecta y muestra «Abierto en otra pestaña» con un botón «Reconectar aquí». Hay tests de cliente con 4 y con 10 pestañas simuladas (sin reconexiones en bucle) y un e2e con 4 pestañas reales.
 
+---
+
+## 7. Revisión de código (`code-reviewer`)
+
+Pasada del subagente `code-reviewer` sobre la rama antes del merge: 0 críticos, 6 mejoras y varios detalles. Se corrigen todos salvo los dos de diseño, que se documentan.
+
+| Hallazgo | Decisión | Commit |
+|---|---|---|
+| 4. El filtro del tope de cuerpo comparaba la URI sin decodificar (`/auth/%6cogin` con 5 KB daba 200) | **Corregido** y comprobado contra el backend real. Revisados el resto de filtros y matchers: ninguno más lee la URI cruda. | `fix(security): el tope del cuerpo del login compara la ruta decodificada` |
+| 1. `send()` solo capturaba `IOException`; un emitter completado cortaba el reparto y subía al listener de Kafka | **Corregido.** | `fix(notifications): un suscriptor completado no corta el reparto de avisos` |
+| 2. `replaced` se enviaba de forma síncrona desde el hilo de la petición | **Corregido:** el aviso y el cierre van al pool del latido. | `fix(notifications): el aviso replaced y el cierre del stream expulsado van en segundo plano` |
+| 3. Streams zombi tras un corte de red cuentan como una conexión más | **Documentado** como límite conocido en el ADR 0007. | mismo commit |
+| 5. `LoginRateLimiter` exponía una API que producción no usa | **Corregido:** `checkAllowed` y `recordFailure` privados; tests reescritos con `acquire`. | `refactor(security): el limitador de login solo expone acquire y recordSuccess` |
+| 6. Con el registro de bloqueos lleno se escribía un aviso por petición | **Corregido.** | `fix(security): con el registro de bloqueos lleno no se escribe un aviso por petición` |
+| Detalles | **Corregidos:** `Clock` en `AuthService` y `recordSuccess` tras validar el rol; constantes de `AuthController`; imports de `SecurityConfig`; `getReader` del filtro; lock privado; `./mvnw` en la CI. | un commit por cambio |
+
+Durante la corrección se detectaron dos cosas más, también resueltas: los `@WebMvcTest` que cargan el controlador del stream necesitaban el bean del ejecutor (`SseExecutorTestConfig`), y el test concurrente de altas de stream no detectaba la ausencia del lock; se reescribió para medir lo que el lock evita de verdad (avisos duplicados al mismo stream).
+
