@@ -57,5 +57,6 @@ El security-auditor de T9 dejó hallazgos de nivel medio y bajo que no bloqueaba
 
 - **Dependabot** (`.github/dependabot.yml`) en lugar de OWASP dependency-check: no hay que mantener una base de datos de CVE ni un job lento, y propone la actualización además de avisar. Semanal, con `open-pull-requests-limit: 3` por ecosistema (Maven en `/backend`, npm en `/frontend` y `/e2e`, y GitHub Actions) para no saturar el tablero.
 - **BOM:** casi todo el backend lo gestiona la BOM de Spring Boot, que se actualiza con Boot. La única versión fijada fuera de ella es `springdoc` (3.0.0 al escribir esto; Dependabot propondrá la nueva).
+- **`actions/dependency-review-action`** en las PR (job `dependency-review`, `fail-on-severity: high`): cubre Maven, que `npm audit` no ve, y falla antes de fusionar una dependencia con una vulnerabilidad alta o crítica conocida. Necesita el grafo de dependencias activado en el repositorio.
 - **`npm audit --audit-level=high`** en la CI, en `frontend` y en `e2e` (en `frontend` incluye las dependencias de desarrollo, que son la cadena de build). Hoy da 0 vulnerabilidades en ambos. En `e2e` hay un job propio, `e2e-dependencies`, que también ejecuta `npm ci` para comprobar que el lockfile es reproducible; T23 añadirá el job de Playwright.
 
