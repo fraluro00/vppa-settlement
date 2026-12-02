@@ -159,4 +159,13 @@ class LoginRateLimitTest {
         assertThat(codigos.stream().filter(c -> c == 401)).hasSize(10);
         assertThat(codigos.stream().filter(c -> c == 429)).hasSize(20);
     }
+
+    @Test
+    void quienYaHabiaEntradoDesdeUnaIpSigueEntrandoAunqueOtrosAgotenLosIntentosDeSuUsuario() throws Exception {
+        login("admin", "admin", "7.7.7.7").andExpect(status().isOk());
+        for (int i = 0; i < 10; i++) login("admin", "mal", "5.5.5." + i).andExpect(status().isUnauthorized());
+
+        login("admin", "admin", "5.5.5.99").andExpect(status().isTooManyRequests()); // IP nueva: bloqueada
+        login("admin", "admin", "7.7.7.7").andExpect(status().isOk());                // par conocido: pasa
+    }
 }

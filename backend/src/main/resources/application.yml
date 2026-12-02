@@ -56,6 +56,8 @@ app:
       window: ${LOGIN_RATE_LIMIT_WINDOW:PT1M}
       max-failures-per-ip: ${LOGIN_MAX_FAILURES_PER_IP:5}
       max-failures-per-username: ${LOGIN_MAX_FAILURES_PER_USERNAME:10}
+      # El par (IP, usuario) que ha entrado bien en este plazo no queda bloqueado por el límite por usuario.
+      known-pair-ttl: ${LOGIN_KNOWN_PAIR_TTL:PT24H}
     admin-password-hash: ${ADMIN_PASSWORD_HASH:$2y$10$DGcraRkJDCS3a2F/tAw.VO7y1.uCD7C8bjFWxY6Zuk75q.ZPkRefm}
     viewer-password-hash: ${VIEWER_PASSWORD_HASH:$2y$10$sHWmleAp9yEQ1AIUdCgEDO8u07j7fpjozNSiGHhIt9fhmsJHR7wLm}
 

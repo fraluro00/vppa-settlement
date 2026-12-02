@@ -18,6 +18,9 @@ import org.springframework.stereotype.Component;
  * Freno a la fuerza bruta sobre el login. Solo cuenta los intentos fallidos, en una ventana deslizante:
  * por IP (frena a quien prueba muchas combinaciones) y por usuario (frena un ataque repartido entre muchas
  * IP contra una misma cuenta). Un login correcto reinicia los contadores de esa IP y de ese usuario.
+ * Para que nadie pueda dejar fuera a un usuario legítimo gastándole los intentos desde otras IP, el par
+ * (IP, usuario) que haya entrado bien en las últimas 24 h queda exento del bloqueo por usuario; el de la IP
+ * sigue aplicando.
  * Estado en memoria: con una sola instancia (la demo) basta; con varias habría que compartirlo.
  */
 @Component
@@ -32,26 +35,33 @@ public class LoginRateLimiter {
     private final Duration window;
     private final int maxFailuresPerIp;
     private final int maxFailuresPerUsername;
+    private final Duration knownPairTtl;
 
     private final Map<String, Deque<Instant>> failuresByIp = new HashMap<>();
     private final Map<String, Deque<Instant>> failuresByUsername = new HashMap<>();
+    /** Último login correcto de cada par «ip|usuario». */
+    private final Map<String, Instant> lastSuccessByPair = new HashMap<>();
 
     public LoginRateLimiter(
             Clock clock,
             @Value("${app.security.login-rate-limit.window:PT1M}") Duration window,
             @Value("${app.security.login-rate-limit.max-failures-per-ip:5}") int maxFailuresPerIp,
-            @Value("${app.security.login-rate-limit.max-failures-per-username:10}") int maxFailuresPerUsername) {
+            @Value("${app.security.login-rate-limit.max-failures-per-username:10}") int maxFailuresPerUsername,
+            @Value("${app.security.login-rate-limit.known-pair-ttl:PT24H}") Duration knownPairTtl) {
         this.clock = clock;
         this.window = window;
         this.maxFailuresPerIp = maxFailuresPerIp;
         this.maxFailuresPerUsername = maxFailuresPerUsername;
+        this.knownPairTtl = knownPairTtl;
     }
 
     /** Lanza {@link TooManyRequestsException} si la IP o el usuario han agotado sus intentos fallidos. */
     public synchronized void checkAllowed(String ip, String username) {
         var now = clock.instant();
         var byIp = retryAfter(failuresByIp.get(ip), maxFailuresPerIp, now);
-        var byUser = retryAfter(failuresByUsername.get(normalize(username)), maxFailuresPerUsername, now);
+        var byUser = isKnownPair(ip, username, now)
+                ? Duration.ZERO
+                : retryAfter(failuresByUsername.get(normalize(username)), maxFailuresPerUsername, now);
         var wait = byIp.compareTo(byUser) >= 0 ? byIp : byUser;
         if (!wait.isZero()) {
             log.warn("Login bloqueado por exceso de intentos fallidos desde {} (reintento en {} s)", ip, wait.toSeconds());
@@ -79,12 +89,42 @@ public class LoginRateLimiter {
     public synchronized void recordSuccess(String ip, String username) {
         failuresByIp.remove(ip);
         failuresByUsername.remove(normalize(username));
+        rememberPair(ip, username, clock.instant());
     }
 
     /** Solo para tests: olvida todos los intentos. */
     synchronized void reset() {
         failuresByIp.clear();
         failuresByUsername.clear();
+        lastSuccessByPair.clear();
+    }
+
+    /** Solo para tests: cuántos pares (IP, usuario) conocidos hay en memoria. */
+    synchronized int knownPairCount() {
+        return lastSuccessByPair.size();
+    }
+
+    private static String pairKey(String ip, String username) {
+        return ip + '|' + normalize(username);
+    }
+
+    private boolean isKnownPair(String ip, String username, Instant now) {
+        var key = pairKey(ip, username);
+        var lastSuccess = lastSuccessByPair.get(key);
+        if (lastSuccess == null) return false;
+        if (lastSuccess.plus(knownPairTtl).isAfter(now)) return true;
+        lastSuccessByPair.remove(key);
+        return false;
+    }
+
+    private void rememberPair(String ip, String username, Instant now) {
+        var key = pairKey(ip, username);
+        if (!lastSuccessByPair.containsKey(key) && lastSuccessByPair.size() >= MAX_TRACKED_KEYS) {
+            lastSuccessByPair.values().removeIf(t -> !t.plus(knownPairTtl).isAfter(now));
+            // Sigue lleno: el par nuevo no se recuerda y su usuario queda sujeto al límite por usuario.
+            if (lastSuccessByPair.size() >= MAX_TRACKED_KEYS) return;
+        }
+        lastSuccessByPair.put(key, now);
     }
 
     private Duration retryAfter(Deque<Instant> failures, int max, Instant now) {

@@ -25,7 +25,7 @@ class LoginRateLimiterTest {
     }
 
     private final ManualClock clock = new ManualClock();
-    private final LoginRateLimiter limiter = new LoginRateLimiter(clock, Duration.ofMinutes(1), 5, 10);
+    private final LoginRateLimiter limiter = new LoginRateLimiter(clock, Duration.ofMinutes(1), 5, 10, Duration.ofHours(24));
 
     private void fallar(String ip, String usuario, int veces) {
         for (int i = 0; i < veces; i++) {
@@ -187,5 +187,74 @@ class LoginRateLimiterTest {
         for (int i = 0; i < 9; i++) limiter.recordFailure("4." + i + ".0.0", "otro-usuario");
         assertThatThrownBy(() -> limiter.checkAllowed("5.5.5.5", "otro-usuario"))
                 .isInstanceOf(TooManyRequestsException.class);
+    }
+
+    // ── Exención por par (IP, usuario) con un login correcto en las últimas 24 h ──────────────────
+
+    /** Gasta los 10 intentos del usuario desde otras IP. */
+    private void agotarAlUsuario(String usuario) {
+        for (int i = 0; i < 10; i++) fallar("66.66.66." + i, usuario, 1);
+    }
+
+    @Test
+    void elParQueHaEntradoBienNoQuedaBloqueadoPorLosFallosDeOtrasIp() {
+        limiter.recordSuccess("1.1.1.1", "admin");
+        agotarAlUsuario("admin");
+
+        assertThatCode(() -> limiter.checkAllowed("1.1.1.1", "admin")).doesNotThrowAnyException();
+        assertThatThrownBy(() -> limiter.checkAllowed("2.2.2.2", "admin"))
+                .isInstanceOf(TooManyRequestsException.class);
+    }
+
+    @Test
+    void laExencionSoloVale24Horas() {
+        limiter.recordSuccess("1.1.1.1", "admin");
+        clock.advance(Duration.ofHours(23));
+        agotarAlUsuario("admin");
+        assertThatCode(() -> limiter.checkAllowed("1.1.1.1", "admin")).doesNotThrowAnyException();
+
+        clock.advance(Duration.ofHours(1).plusSeconds(1)); // 24 h y 1 s desde el login
+        agotarAlUsuario("admin");
+        assertThatThrownBy(() -> limiter.checkAllowed("1.1.1.1", "admin"))
+                .isInstanceOf(TooManyRequestsException.class);
+    }
+
+    @Test
+    void laExencionEsDeEseUsuarioYNoDeOtrosEnLaMismaIp() {
+        limiter.recordSuccess("1.1.1.1", "admin");
+        agotarAlUsuario("viewer");
+
+        assertThatThrownBy(() -> limiter.checkAllowed("1.1.1.1", "viewer"))
+                .isInstanceOf(TooManyRequestsException.class);
+    }
+
+    @Test
+    void laExencionNoCubreElLimitePorIp() {
+        limiter.recordSuccess("1.1.1.1", "admin");
+
+        fallar("1.1.1.1", "admin", 5);
+
+        assertThatThrownBy(() -> limiter.checkAllowed("1.1.1.1", "admin"))
+                .isInstanceOf(TooManyRequestsException.class);
+    }
+
+    @Test
+    void elUsuarioDelParSeNormalizaComoEnElResto() {
+        limiter.recordSuccess("1.1.1.1", " Admin ");
+        agotarAlUsuario("admin");
+
+        assertThatCode(() -> limiter.checkAllowed("1.1.1.1", "ADMIN")).doesNotThrowAnyException();
+    }
+
+    @Test
+    void losParesConocidosTienenTopeDeMemoriaYSeHaceSitioCuandoCaducan() {
+        for (int i = 0; i < LoginRateLimiter.MAX_TRACKED_KEYS + 500; i++) {
+            limiter.recordSuccess("10." + (i / 250) + "." + (i % 250) + ".1", "admin");
+        }
+        assertThat(limiter.knownPairCount()).isEqualTo(LoginRateLimiter.MAX_TRACKED_KEYS);
+
+        clock.advance(Duration.ofHours(25)); // todos caducados: el siguiente purga y entra
+        limiter.recordSuccess("200.200.200.200", "admin");
+        assertThat(limiter.knownPairCount()).isEqualTo(1);
     }
 }
