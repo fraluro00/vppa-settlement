@@ -23,6 +23,13 @@ server:
     accesslog:
       pattern: "%h %l %u %t \"%m %U %H\" %s %b"  # %U = URI sin query string
 
+springdoc:
+  # Swagger UI y especificación OpenAPI públicas (ADR 0007). SWAGGER_ENABLED=false las apaga (404).
+  api-docs:
+    enabled: ${SWAGGER_ENABLED:true}
+  swagger-ui:
+    enabled: ${SWAGGER_ENABLED:true}
+
 app:
   ree:
     base-url: https://apidatos.ree.es
