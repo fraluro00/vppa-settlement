@@ -3,7 +3,10 @@ package com.fran.ppa.notifications.infrastructure;
 import java.io.IOException;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.http.HttpStatus;
@@ -39,6 +42,17 @@ public class NotificationStreamController {
     /** Se activa al empezar el apagado: las suscripciones nuevas se rechazan con 503. */
     private volatile boolean shuttingDown;
 
+    /**
+     * Donde se avisa y se cierra a los streams expulsados. Escribir en el socket de un cliente lento o medio
+     * muerto puede bloquear, y no debe retrasar la apertura del stream nuevo: en producción es el pool del
+     * latido, que ya existe para eso.
+     */
+    private final Executor closer;
+
+    public NotificationStreamController(@Qualifier(SseHeartbeatConfig.HEARTBEAT_SCHEDULER) Executor closer) {
+        this.closer = closer;
+    }
+
     @GetMapping(path = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter stream(Authentication auth) {
         // Un cliente que reconecta nada más cerrarle el stream puede llegar antes de que Tomcat deje de
@@ -55,6 +69,19 @@ public class NotificationStreamController {
         // Carrera mínima: el apagado empezó entre la comprobación de arriba y el registro.
         if (shuttingDown) emitter.complete();
         return emitter;
+    }
+
+    private static void closeReplaced(Subscriber old) {
+        try {
+            old.emitter().send(SseEmitter.event().name(REPLACED_EVENT).data("{}"));
+        } catch (IOException | RuntimeException e) {
+            // Si no se le puede avisar, se cierra igual: reconectará con backoff, que es lo mejor posible.
+        }
+        try {
+            old.emitter().complete();
+        } catch (RuntimeException e) {
+            // Un emitter ya roto no debe impedir cerrar el resto.
+        }
     }
 
     /**
@@ -101,16 +128,12 @@ public class NotificationStreamController {
             }
             subscribers.removeAll(evicted);
         }
+        // Ya no figuran en la lista, así que los avisos no les llegan; el aviso y el cierre van aparte.
         for (var old : evicted) {
             try {
-                old.emitter().send(SseEmitter.event().name(REPLACED_EVENT).data("{}"));
-            } catch (IOException | RuntimeException e) {
-                // Si no se le puede avisar, se cierra igual: reconectará con backoff, que es lo mejor posible.
-            }
-            try {
-                old.emitter().complete();
-            } catch (RuntimeException e) {
-                // Un emitter ya roto no debe impedir abrir el nuevo.
+                closer.execute(() -> closeReplaced(old));
+            } catch (RejectedExecutionException e) {
+                closeReplaced(old); // pool parado (apagado): mejor cerrarlo aquí que dejarlo abierto
             }
         }
         Runnable remove = () -> subscribers.remove(sub);

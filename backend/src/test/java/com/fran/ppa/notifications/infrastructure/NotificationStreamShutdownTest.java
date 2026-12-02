@@ -87,7 +87,7 @@ class NotificationStreamShutdownTest {
 
         @Bean
         NotificationStreamController notificationStreamController() {
-            return new NotificationStreamController();
+            return new NotificationStreamController(Runnable::run);
         }
 
         @Bean(name = "lifecycleProcessor")
