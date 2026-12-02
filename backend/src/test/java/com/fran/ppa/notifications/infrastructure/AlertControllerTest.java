@@ -16,6 +16,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fran.ppa.notifications.application.AlertNotFoundException;
 import com.fran.ppa.notifications.application.CreateAlertCommand;
 import com.fran.ppa.notifications.application.CreateAlertUseCase;
+import com.fran.ppa.notifications.application.TooManyAlertsException;
 import com.fran.ppa.notifications.application.DeleteAlertUseCase;
 import com.fran.ppa.notifications.application.GetAlertUseCase;
 import com.fran.ppa.notifications.application.ListAlertNotificationsUseCase;
@@ -174,5 +175,17 @@ class AlertControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(1))
                 .andExpect(jsonPath("$.content[0].alertId").value(ID.toString()));
+    }
+
+    @Test
+    void crearConElMaximoDeAlertasAlcanzadoDevuelve409ConUnMensajeClaro() throws Exception {
+        when(createUseCase.create(any())).thenThrow(new TooManyAlertsException(50));
+
+        mvc.perform(post("/api/v1/alerts")
+                        .with(jwt().jwt(j -> j.subject("viewer")).authorities(new SimpleGrantedAuthority("ROLE_VIEWER")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"thresholdEurMwh\":50,\"direction\":\"ABOVE\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Has alcanzado el máximo de 50 alertas. Borra alguna para crear otra."));
     }
 }

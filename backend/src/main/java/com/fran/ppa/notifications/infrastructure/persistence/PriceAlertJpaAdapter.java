@@ -42,6 +42,11 @@ public class PriceAlertJpaAdapter implements AlertRepository {
     }
 
     @Override
+    public long countByOwner(String owner) {
+        return jpa.countByOwner(owner);
+    }
+
+    @Override
     public void deleteById(UUID id) {
         jpa.deleteById(id);
     }

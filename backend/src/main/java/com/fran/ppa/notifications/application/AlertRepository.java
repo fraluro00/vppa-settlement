@@ -15,6 +15,8 @@ public interface AlertRepository {
 
     PageResult<PriceAlert> findByOwner(String owner, PageQuery query);
 
+    long countByOwner(String owner);
+
     void deleteById(UUID id);
 
     List<PriceAlert> findAllActive();

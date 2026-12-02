@@ -69,5 +69,6 @@ class DeleteAlertUseCaseTest {
         }
         @Override public void deleteById(UUID id) { deletedIds.add(id); }
         @Override public List<PriceAlert> findAllActive() { return List.of(); }
+        @Override public long countByOwner(String owner) { return 0; }
     }
 }

@@ -81,6 +81,7 @@ class EvaluateAlertsUseCaseTest {
         InMemoryAlertRepo(List<PriceAlert> alerts) { this.alerts = alerts; }
 
         @Override public List<PriceAlert> findAllActive() { return alerts; }
+        @Override public long countByOwner(String owner) { return 0; }
         @Override public PriceAlert save(PriceAlert a) { return a; }
         @Override public Optional<PriceAlert> findById(UUID id) { return Optional.empty(); }
         @Override public PageResult<PriceAlert> findByOwner(String o, PageQuery q) {
