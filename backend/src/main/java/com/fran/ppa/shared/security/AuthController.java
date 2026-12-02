@@ -18,6 +18,10 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Auth")
 public class AuthController {
 
+    /** bcrypt solo usa los 72 primeros bytes de la contraseña: se limita por bytes UTF-8, no por caracteres. */
+    static final int PASSWORD_MAX_BYTES = 72;
+    static final int USERNAME_MAX_CHARS = 64;
+
     private final AuthService authService;
 
     public AuthController(AuthService authService) {
@@ -31,10 +35,6 @@ public class AuthController {
         // Tras el proxy de Render, getRemoteAddr() es la IP real del cliente (server.forward-headers-strategy=native).
         return authService.login(req.username(), req.password(), request.getRemoteAddr());
     }
-
-    /** bcrypt solo usa los 72 primeros bytes de la contraseña: se limita por bytes UTF-8, no por caracteres. */
-    static final int PASSWORD_MAX_BYTES = 72;
-    static final int USERNAME_MAX_CHARS = 64;
 
     record LoginRequest(
             @NotBlank @Size(max = USERNAME_MAX_CHARS, message = "no puede superar {max} caracteres") String username,
