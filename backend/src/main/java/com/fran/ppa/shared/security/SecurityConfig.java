@@ -40,6 +40,7 @@ import org.springframework.security.web.util.matcher.NegatedRequestMatcher;
 import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.filter.CorsFilter;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
@@ -82,6 +83,7 @@ public class SecurityConfig {
             // Resolver por defecto: el JWT solo se acepta en la cabecera Authorization (nunca en la URL).
             .oauth2ResourceServer(oauth -> oauth
                     .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())))
+            .addFilterAfter(new LoginBodySizeLimitFilter(), CorsFilter.class)
             .headers(headers -> headers
                 // Valores por defecto de Spring Security, declarados para que quitarlos sea una decisión y no un descuido.
                 .contentTypeOptions(Customizer.withDefaults())
@@ -178,7 +180,15 @@ public class SecurityConfig {
     private static void writeProblemDetail(
             HttpServletResponse response,
             HttpStatus status) throws IOException {
+        writeProblemDetail(response, status, null);
+    }
+
+    static void writeProblemDetail(
+            HttpServletResponse response,
+            HttpStatus status,
+            String detail) throws IOException {
         var pd = ProblemDetail.forStatus(status);
+        if (detail != null) pd.setDetail(detail);
         response.setStatus(status.value());
         response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
         response.setCharacterEncoding(StandardCharsets.UTF_8); // por defecto saldría ISO-8859-1
