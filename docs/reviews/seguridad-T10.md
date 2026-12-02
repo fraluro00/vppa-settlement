@@ -219,3 +219,53 @@ Además, fijar las acciones por SHA (`actions/checkout@<sha> # v4.x`). Dependabo
 | Riesgo **no documentado** que debería añadirse | El bloqueo dirigido de cuentas (M-2). |
 
 **Lo que no he podido verificar:** la topología real de Render (M-3, HSTS), los valores reales de las variables de entorno en Render, los permisos por defecto del `GITHUB_TOKEN` y la configuración de Dependabot en el repositorio, los CVE de las versiones fijadas, y el comportamiento en ejecución (no he ejecutado tests).
+
+---
+
+## 6. Decisiones (revisión posterior al informe)
+
+Decisiones tomadas tras leer el informe. Lo corregido en T10 está en commits pequeños, cada uno con sus tests; la rama es `feat/t10-hardening-seguridad`.
+
+### Corregido en T10
+
+| Hallazgo | Decisión | Commit |
+|---|---|---|
+| M-1 | **Corregido.** `LoginRateLimiter.acquire` comprueba y cuenta el intento en un solo paso atómico y un login correcto lo deshace. Tests con 20 logins en paralelo desde una IP (solo 5 devuelven 401) y 30 desde IP distintas contra un usuario (solo 10); fallan con el comportamiento anterior. | `284a333` |
+| M-2 | **Corregido.** El par (IP, usuario) con un login correcto en las últimas 24 h queda exento del bloqueo por usuario, no del de IP; mapa acotado a 10.000 entradas con purga. Riesgo residual documentado en el ADR 0007: quien entra por primera vez desde una IP nueva durante un ataque recibe 429 hasta que acaba la ventana de 1 minuto. | `12a6338` |
+| B-1 | **Corregido.** `sub` y sesión usan el nombre canónico; la respuesta del login incluye `username`. | `d9ef454` |
+| B-2 | **Corregido.** Un secreto de menos de 32 bytes impide arrancar (comprobado arrancando el backend real). | `7f3dc5d` |
+| B-3 | **Parcial.** `WARN` al arrancar si se usa el secreto de desarrollo. El resto (que ningún perfil distinto de `demo` pueda arrancar con él) pasa a T21. | `7f3dc5d` |
+| B-4 | **Corregido.** Máximo 3 streams por usuario; se cierra el más antiguo. | `0c25122` |
+| B-5 | **Corregido.** Máximo 50 alertas por usuario; la 51 devuelve 409. | `1834faf` |
+| B-6 | **Corregido.** `permissions: contents: read`. | `7b1ec70` |
+| B-7 | **Corregido.** `actions/dependency-review-action` en las PR (`fail-on-severity: high`). Necesita el grafo de dependencias activado en el repositorio: hay que comprobarlo en Settings. | `0892b3d` |
+| I-2 | **Corregido.** El bloqueo se registra una sola vez por transición y sin el nombre de usuario. | `37c1b04` |
+| I-3 | **Corregido.** Cuerpos de más de 4 KB en `/auth/login` devuelven 413, con y sin `Content-Length`. | `0e302cb` |
+| I-5 | **Corregido.** `/v3/api-docs.yaml` y `/v3/api-docs` son públicos. | `3ef5ceb` |
+
+### Falso positivo
+
+- **B-9:** el informe dice que `.env.example` no existe, pero está versionado en el repositorio, así que no se ha creado ni modificado. No se ha comprobado su contenido: queda como criterio de T21 que incluya las variables que añade T10 (`SWAGGER_ENABLED`, `JWT_ISSUER`, `LOGIN_RATE_LIMIT_WINDOW`, `LOGIN_MAX_FAILURES_PER_IP`, `LOGIN_MAX_FAILURES_PER_USERNAME`, `LOGIN_KNOWN_PAIR_TTL`).
+
+### Pasa a T21 (despliegue en Render)
+
+- **M-3:** comprobar que `getRemoteAddr()` es la IP real del cliente tras Render (con dos redes distintas) y, si hace falta, fijar `server.tomcat.remoteip.internal-proxies`; mismo ensayo que HSTS.
+- **HSTS:** que la respuesta real por HTTPS incluya `Strict-Transport-Security` (ya es criterio de #51).
+- **B-3 (perfil):** que ningún perfil distinto de `local`/`test` pueda arrancar con los secretos de desarrollo (JWT, contraseña de la base, hashes de `admin`/`viewer`).
+- **B-8:** el contenedor se ejecuta como root; añadir `USER` no root y fijar las imágenes base.
+- **I-6:** comprobar en Render que los hashes de `admin` y `viewer` no son los de desarrollo y que `CORS_ORIGINS` es el dominio real.
+- **B-9:** revisar que `.env.example` incluye las variables nuevas (ver arriba).
+
+### Pasa a T22 (frontend en Vercel)
+
+- **I-4:** CSP y cabeceras de seguridad en `frontend/vercel.json`, con `connect-src` limitado al dominio del backend. El token sigue en `sessionStorage`, así que la CSP es la defensa frente a un XSS.
+
+### Sin acción
+
+- **I-1:** `page` sin límite superior; impacto despreciable.
+
+### Notas
+
+- La sección 2 y las anteriores se conservan tal como las entregó el auditor; el estado actual de cada hallazgo es el de esta sección.
+- Coste conocido de B-4: con más de 3 pestañas del mismo usuario, la que se cierra reconecta y cierra a otra. Si molesta, se puede avisar al cliente de que lo han sustituido.
+

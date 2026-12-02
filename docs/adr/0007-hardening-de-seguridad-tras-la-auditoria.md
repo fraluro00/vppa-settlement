@@ -60,3 +60,13 @@ El security-auditor de T9 dejó hallazgos de nivel medio y bajo que no bloqueaba
 - **`actions/dependency-review-action`** en las PR (job `dependency-review`, `fail-on-severity: high`): cubre Maven, que `npm audit` no ve, y falla antes de fusionar una dependencia con una vulnerabilidad alta o crítica conocida. Necesita el grafo de dependencias activado en el repositorio.
 - **`npm audit --audit-level=high`** en la CI, en `frontend` y en `e2e` (en `frontend` incluye las dependencias de desarrollo, que son la cadena de build). Hoy da 0 vulnerabilidades en ambos. En `e2e` hay un job propio, `e2e-dependencies`, que también ejecuta `npm ci` para comprobar que el lockfile es reproducible; T23 añadirá el job de Playwright.
 
+### Correcciones tras la segunda auditoría (`docs/reviews/seguridad-T10.md`)
+
+- **Cuerpo del login limitado a 4 KB:** `POST /api/v1/auth/login` es público y Jackson leía el cuerpo entero antes de validarlo. `LoginBodySizeLimitFilter` devuelve 413 por `Content-Length` (sin leer nada) o, si no hay cabecera (chunked), leyendo como mucho 4 KB + 1 byte. No cuenta como intento fallido.
+- **`sub` canónico:** el token y la sesión usan el nombre del usuario autenticado, no lo escrito en el formulario: `InMemoryUserDetailsManager` no distingue mayúsculas y «ADMIN» repartía las alertas de una misma persona entre dos propietarios. La respuesta del login incluye `username`.
+- **Secreto JWT:** menos de 32 bytes (en UTF-8) y la aplicación no arranca, con un mensaje que no incluye el valor. Con el secreto de desarrollo, que es público, arranca con un `WARN`. El perfil `demo` sigue sin valor por defecto; que ningún otro perfil pueda arrancar con el secreto público (el hallazgo B-3 completo) se aborda en T21.
+- **Streams SSE:** máximo 3 por usuario; al abrir el cuarto se cierra el más antiguo. Con más de 3 pestañas del mismo usuario, la cerrada reconecta sola (backoff de 1 a 30 s) y cierra a otra, con lo que se turnan; es un coste conocido de un tope sencillo. Si molestara, el servidor puede avisar al cliente de que lo han sustituido para que no reconecte.
+- **Alertas:** máximo 50 por usuario; la 51 devuelve 409 con un mensaje claro y la pantalla lo muestra. El alta es `synchronized` para que el tope sea exacto; con varias instancias habría que mover el control a la base de datos.
+- **Swagger:** `/v3/api-docs.yaml` y `/v3/api-docs` (sin barra final) también son públicos, de modo que el interruptor `SWAGGER_ENABLED` apaga exactamente lo que abre.
+- **CI:** el workflow declara `permissions: contents: read` y las PR pasan por `dependency-review`.
+
