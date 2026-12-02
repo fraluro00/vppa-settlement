@@ -33,7 +33,8 @@ public class AuthService {
         this.rateLimiter = rateLimiter;
     }
 
-    public record LoginResponse(String token, String role, long expiresIn) {}
+    /** {@code username} es el nombre canónico del usuario, no lo que se escribió en el formulario («ADMIN» → «admin»). */
+    public record LoginResponse(String token, String role, String username, long expiresIn) {}
 
     /** Lanza TooManyRequestsException, sin ni siquiera comprobar la contraseña, si la IP o el usuario están bloqueados. */
     public LoginResponse login(String username, String rawPassword, String clientIp) {
@@ -57,7 +58,7 @@ public class AuthService {
         var claims = JwtClaimsSet.builder()
                 .issuer(jwtIssuer)
                 .id(UUID.randomUUID().toString()) // jti: identifica cada token (trazabilidad y futura revocación)
-                .subject(username)
+                .subject(authentication.getName()) // canónico: «ADMIN» y «admin» son la misma persona y los mismos datos
                 .claim("role", role)
                 .issuedAt(now)
                 .expiresAt(now.plus(jwtExpiration))
@@ -65,6 +66,6 @@ public class AuthService {
         var header = JwsHeader.with(MacAlgorithm.HS256).build();
         String token = jwtEncoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
 
-        return new LoginResponse(token, role, jwtExpiration.toSeconds());
+        return new LoginResponse(token, role, authentication.getName(), jwtExpiration.toSeconds());
     }
 }

@@ -184,4 +184,26 @@ class AuthControllerTest {
         assertThat(jwt.<String>getClaim("role")).isEqualTo("ADMIN");
         assertThat(Duration.between(jwt.getIssuedAt(), jwt.getExpiresAt())).isEqualTo(Duration.ofHours(1));
     }
+
+    @Test
+    void elTokenYLaRespuestaLlevanElNombreCanonicoAunqueSeEscribaConOtraGrafia() throws Exception {
+        var body = mvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"ADMIN\",\"password\":\"admin\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.username").value("admin"))
+                .andReturn().getResponse().getContentAsString();
+        var token = new ObjectMapper().readTree(body).get("token").asText();
+
+        assertThat(decoder.decode(token).getSubject()).isEqualTo("admin");
+    }
+
+    @Test
+    void laRespuestaDelLoginIncluyeElUsuarioEnMinusculasTalComoEstaDado() throws Exception {
+        mvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"viewer\",\"password\":\"viewer\"}"))
+                .andExpect(jsonPath("$.username").value("viewer"))
+                .andExpect(jsonPath("$.role").value("VIEWER"));
+    }
 }

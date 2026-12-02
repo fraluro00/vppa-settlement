@@ -8,5 +8,7 @@ export interface AuthState {
 export interface LoginResponse {
   token: string;
   role: string;
+  /** Nombre canónico del usuario; los servidores anteriores no lo envían. */
+  username?: string;
   expiresIn: number;
 }

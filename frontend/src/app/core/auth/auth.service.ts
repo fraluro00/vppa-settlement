@@ -35,7 +35,7 @@ export class AuthService {
         this.sessionExpired.set(false);
         const state: AuthState = {
           token: res.token,
-          username,
+          username: res.username ?? username, // el del servidor: «ADMIN» y «admin» son la misma persona
           role: res.role as 'ADMIN' | 'VIEWER',
           expiresAt: Date.now() + res.expiresIn * 1000,
         };
