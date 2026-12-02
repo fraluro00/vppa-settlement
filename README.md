@@ -76,3 +76,7 @@ Inicia sesión como `admin`, crea una alerta con umbral 250,07 €/MWh, ingiere 
 
 ## Despliegue de la demo
 Ver `docs/adr/0002-hosting-gratuito.md` y la skill `/desplegar-demo` de Claude Code.
+
+## Avisos de terceros
+Las *skills* de diseño de `.claude/skills/` son de terceros (MIT y Apache-2.0) y sus avisos de copyright están en [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). Se reinstalan o actualizan con `npx skills add <origen>` (los orígenes y versiones están en `skills-lock.json`).
+
