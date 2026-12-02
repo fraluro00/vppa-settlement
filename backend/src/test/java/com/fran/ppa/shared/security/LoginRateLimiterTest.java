@@ -50,7 +50,8 @@ class LoginRateLimiterTest {
     }
 
     private final ManualClock clock = new ManualClock();
-    private final LoginRateLimiter limiter = new LoginRateLimiter(clock, Duration.ofMinutes(1), 5, 10, Duration.ofHours(24));
+    private final LoginRateLimiter limiter = new LoginRateLimiter(clock, Duration.ofMinutes(1), 5, 10, Duration.ofHours(24),
+            LoginRateLimiter.DEFAULT_MAX_TRACKED_KEYS);
 
     private void fallar(String ip, String usuario, int veces) {
         for (int i = 0; i < veces; i++) {
@@ -62,7 +63,7 @@ class LoginRateLimiterTest {
     void cincoFallosDesdeUnaIpSonPermitidosYElSextoIntentoSeBloquea() {
         fallar("1.1.1.1", "admin", 5);
 
-        assertThatThrownBy(() -> limiter.checkAllowed("1.1.1.1", "admin"))
+        assertThatThrownBy(() -> limiter.acquire("1.1.1.1", "admin"))
                 .isInstanceOf(TooManyRequestsException.class);
     }
 
@@ -70,30 +71,30 @@ class LoginRateLimiterTest {
     void elBloqueoDeUnaIpNoAfectaAOtraIpNiAOtroUsuario() {
         fallar("1.1.1.1", "admin", 5);
 
-        assertThatCode(() -> limiter.checkAllowed("2.2.2.2", "viewer")).doesNotThrowAnyException();
+        assertThatCode(() -> limiter.acquire("2.2.2.2", "viewer")).doesNotThrowAnyException();
     }
 
     @Test
     void diezFallosContraUnUsuarioDesdeIpDistintasBloqueanEseUsuario() {
         for (int i = 0; i < 10; i++) fallar("10.0.0." + i, "admin", 1);
 
-        assertThatThrownBy(() -> limiter.checkAllowed("10.0.0.99", "admin"))
+        assertThatThrownBy(() -> limiter.acquire("10.0.0.99", "admin"))
                 .isInstanceOf(TooManyRequestsException.class);
-        assertThatCode(() -> limiter.checkAllowed("10.0.0.99", "viewer")).doesNotThrowAnyException();
+        assertThatCode(() -> limiter.acquire("10.0.0.99", "viewer")).doesNotThrowAnyException();
     }
 
     @Test
     void nueveFallosContraUnUsuarioDesdeIpDistintasNoLoBloquean() {
         for (int i = 0; i < 9; i++) fallar("10.0.0." + i, "admin", 1);
 
-        assertThatCode(() -> limiter.checkAllowed("10.0.0.99", "admin")).doesNotThrowAnyException();
+        assertThatCode(() -> limiter.acquire("10.0.0.99", "admin")).doesNotThrowAnyException();
     }
 
     @Test
     void elUsuarioSeNormalizaParaQueMayusculasYEspaciosNoEvitenElLimite() {
         for (int i = 0; i < 5; i++) fallar("10.0.0." + i, i % 2 == 0 ? "Admin" : " admin ", 2);
 
-        assertThatThrownBy(() -> limiter.checkAllowed("10.0.0.99", "ADMIN"))
+        assertThatThrownBy(() -> limiter.acquire("10.0.0.99", "ADMIN"))
                 .isInstanceOf(TooManyRequestsException.class);
     }
 
@@ -103,7 +104,7 @@ class LoginRateLimiterTest {
         limiter.recordSuccess("1.1.1.1", "admin");
 
         fallar("1.1.1.1", "admin", 4); // otros cuatro: sin el reinicio ya estaría bloqueado
-        assertThatCode(() -> limiter.checkAllowed("1.1.1.1", "admin")).doesNotThrowAnyException();
+        assertThatCode(() -> limiter.acquire("1.1.1.1", "admin")).doesNotThrowAnyException();
     }
 
     @Test
@@ -112,7 +113,7 @@ class LoginRateLimiterTest {
         limiter.recordSuccess("10.0.0.50", "admin");
 
         for (int i = 0; i < 8; i++) fallar("10.0.1." + i, "admin", 1); // sin el reinicio serían 16 ≥ 10
-        assertThatCode(() -> limiter.checkAllowed("10.0.2.1", "admin")).doesNotThrowAnyException();
+        assertThatCode(() -> limiter.acquire("10.0.2.1", "admin")).doesNotThrowAnyException();
     }
 
     @Test
@@ -120,7 +121,7 @@ class LoginRateLimiterTest {
         fallar("1.1.1.1", "viewer", 5);
         limiter.recordSuccess("2.2.2.2", "admin");
 
-        assertThatThrownBy(() -> limiter.checkAllowed("1.1.1.1", "viewer"))
+        assertThatThrownBy(() -> limiter.acquire("1.1.1.1", "viewer"))
                 .isInstanceOf(TooManyRequestsException.class);
     }
 
@@ -130,7 +131,7 @@ class LoginRateLimiterTest {
 
         clock.advance(Duration.ofSeconds(60));
 
-        assertThatCode(() -> limiter.checkAllowed("1.1.1.1", "admin")).doesNotThrowAnyException();
+        assertThatCode(() -> limiter.acquire("1.1.1.1", "admin")).doesNotThrowAnyException();
     }
 
     @Test
@@ -139,7 +140,7 @@ class LoginRateLimiterTest {
 
         clock.advance(Duration.ofSeconds(59));
 
-        assertThatThrownBy(() -> limiter.checkAllowed("1.1.1.1", "admin"))
+        assertThatThrownBy(() -> limiter.acquire("1.1.1.1", "admin"))
                 .isInstanceOf(TooManyRequestsException.class);
     }
 
@@ -148,12 +149,12 @@ class LoginRateLimiterTest {
         fallar("1.1.1.1", "admin", 3);
         clock.advance(Duration.ofSeconds(40));
         fallar("1.1.1.1", "admin", 2); // 5 en total, pero 3 de ellos caducan a los 60 s
-        assertThatThrownBy(() -> limiter.checkAllowed("1.1.1.1", "admin"))
+        assertThatThrownBy(() -> limiter.acquire("1.1.1.1", "admin"))
                 .isInstanceOf(TooManyRequestsException.class);
 
         clock.advance(Duration.ofSeconds(21)); // los 3 primeros ya tienen más de 60 s
 
-        assertThatCode(() -> limiter.checkAllowed("1.1.1.1", "admin")).doesNotThrowAnyException();
+        assertThatCode(() -> limiter.acquire("1.1.1.1", "admin")).doesNotThrowAnyException();
     }
 
     @Test
@@ -161,7 +162,7 @@ class LoginRateLimiterTest {
         fallar("1.1.1.1", "admin", 5);
         clock.advance(Duration.ofSeconds(20));
 
-        assertThatThrownBy(() -> limiter.checkAllowed("1.1.1.1", "admin"))
+        assertThatThrownBy(() -> limiter.acquire("1.1.1.1", "admin"))
                 .isInstanceOfSatisfying(TooManyRequestsException.class,
                         e -> assertThat(e.getRetryAfterSeconds()).isEqualTo(40));
     }
@@ -175,11 +176,11 @@ class LoginRateLimiterTest {
 
     @Test
     void siEstanBloqueadosLaIpYElUsuarioEsperaElMayorDeLosDosTiempos() {
-        for (int i = 0; i < 10; i++) limiter.recordFailure("9.9.9." + i, "admin"); // usuario libre en 60 s
+        for (int i = 0; i < 10; i++) limiter.acquire("9.9.9." + i, "admin"); // usuario libre en 60 s
         clock.advance(Duration.ofSeconds(30));
-        for (int i = 0; i < 5; i++) limiter.recordFailure("1.1.1.1", "otro"); // IP libre en 60 s desde ahora
+        for (int i = 0; i < 5; i++) limiter.acquire("1.1.1.1", "otro"); // IP libre en 60 s desde ahora
 
-        assertThatThrownBy(() -> limiter.checkAllowed("1.1.1.1", "admin"))
+        assertThatThrownBy(() -> limiter.acquire("1.1.1.1", "admin"))
                 .isInstanceOfSatisfying(TooManyRequestsException.class,
                         e -> assertThat(e.getRetryAfterSeconds()).isEqualTo(60));
     }
@@ -189,29 +190,57 @@ class LoginRateLimiterTest {
         fallar("1.1.1.1", "admin", 5);
         clock.advance(Duration.ofSeconds(30));
         for (int i = 0; i < 20; i++) {
-            assertThatThrownBy(() -> limiter.checkAllowed("1.1.1.1", "admin"))
+            assertThatThrownBy(() -> limiter.acquire("1.1.1.1", "admin"))
                     .isInstanceOf(TooManyRequestsException.class);
         }
 
         clock.advance(Duration.ofSeconds(30));
 
-        assertThatCode(() -> limiter.checkAllowed("1.1.1.1", "admin")).doesNotThrowAnyException();
+        assertThatCode(() -> limiter.acquire("1.1.1.1", "admin")).doesNotThrowAnyException();
+    }
+
+    // ── Tope de memoria (con un tope pequeño, para que los tests sean baratos) ────────────────────
+
+    private static final int TOPE = 20;
+
+    private LoginRateLimiter conTope() {
+        return new LoginRateLimiter(clock, Duration.ofMinutes(1), 5, 10, Duration.ofHours(24), TOPE);
     }
 
     @Test
-    void laMemoriaTieneUnTopeAunqueSeInventenUsuarios() {
-        for (int i = 0; i < LoginRateLimiter.MAX_TRACKED_KEYS + 500; i++) {
-            limiter.recordFailure("1.1.1.1", "usuario-" + i);
-        }
-        // Las claves nuevas ya no se registran, pero la IP sigue frenada.
-        assertThatThrownBy(() -> limiter.checkAllowed("1.1.1.1", "usuario-nuevo"))
-                .isInstanceOf(TooManyRequestsException.class);
+    void laMemoriaTieneUnTopeAunqueSeInventenIpYUsuarios() {
+        var acotado = conTope();
+        for (int i = 0; i < TOPE + 50; i++) acotado.acquire("ip-" + i, "usuario-" + i);
 
-        clock.advance(Duration.ofMinutes(2)); // todo caduca: se hace sitio de nuevo
-        limiter.recordFailure("3.3.3.3", "otro-usuario");
-        for (int i = 0; i < 9; i++) limiter.recordFailure("4." + i + ".0.0", "otro-usuario");
-        assertThatThrownBy(() -> limiter.checkAllowed("5.5.5.5", "otro-usuario"))
-                .isInstanceOf(TooManyRequestsException.class);
+        assertThat(acotado.trackedIpCount()).isEqualTo(TOPE);
+        assertThat(acotado.trackedUsernameCount()).isEqualTo(TOPE);
+    }
+
+    @Test
+    void conLaTablaLlenaLasClavesNuevasNoSeRegistranYCuandoCaducanSeHaceSitio() {
+        var acotado = conTope();
+        for (int i = 0; i < TOPE; i++) acotado.acquire("ip-" + i, "usuario-" + i);
+
+        // Límite aceptado (ADR 0007): sin sitio, una IP y un usuario nuevos no quedan registrados y no se frenan.
+        for (int i = 0; i < 10; i++) {
+            assertThatCode(() -> acotado.acquire("ip-fresca", "usuario-fresco")).doesNotThrowAnyException();
+        }
+        assertThat(acotado.trackedIpCount()).isEqualTo(TOPE);
+
+        clock.advance(Duration.ofMinutes(2)); // todo caduca: el siguiente purga y entra
+        acotado.acquire("ip-nueva", "usuario-nuevo");
+        assertThat(acotado.trackedIpCount()).isEqualTo(1);
+        assertThat(acotado.trackedUsernameCount()).isEqualTo(1);
+    }
+
+    @Test
+    void unaClaveYaRegistradaSigueContandoConLaTablaLlena() {
+        var acotado = conTope();
+        for (int i = 0; i < TOPE; i++) acotado.acquire("ip-" + i, "usuario-" + i);
+
+        for (int i = 0; i < 4; i++) acotado.acquire("ip-0", "usuario-0"); // 5 fallos en total desde esa IP
+
+        assertThatThrownBy(() -> acotado.acquire("ip-0", "usuario-0")).isInstanceOf(TooManyRequestsException.class);
     }
 
     // ── Exención por par (IP, usuario) con un login correcto en las últimas 24 h ──────────────────
@@ -226,8 +255,8 @@ class LoginRateLimiterTest {
         limiter.recordSuccess("1.1.1.1", "admin");
         agotarAlUsuario("admin");
 
-        assertThatCode(() -> limiter.checkAllowed("1.1.1.1", "admin")).doesNotThrowAnyException();
-        assertThatThrownBy(() -> limiter.checkAllowed("2.2.2.2", "admin"))
+        assertThatCode(() -> limiter.acquire("1.1.1.1", "admin")).doesNotThrowAnyException();
+        assertThatThrownBy(() -> limiter.acquire("2.2.2.2", "admin"))
                 .isInstanceOf(TooManyRequestsException.class);
     }
 
@@ -236,11 +265,11 @@ class LoginRateLimiterTest {
         limiter.recordSuccess("1.1.1.1", "admin");
         clock.advance(Duration.ofHours(23));
         agotarAlUsuario("admin");
-        assertThatCode(() -> limiter.checkAllowed("1.1.1.1", "admin")).doesNotThrowAnyException();
+        assertThatCode(() -> limiter.acquire("1.1.1.1", "admin")).doesNotThrowAnyException();
 
         clock.advance(Duration.ofHours(1).plusSeconds(1)); // 24 h y 1 s desde el login
         agotarAlUsuario("admin");
-        assertThatThrownBy(() -> limiter.checkAllowed("1.1.1.1", "admin"))
+        assertThatThrownBy(() -> limiter.acquire("1.1.1.1", "admin"))
                 .isInstanceOf(TooManyRequestsException.class);
     }
 
@@ -249,7 +278,7 @@ class LoginRateLimiterTest {
         limiter.recordSuccess("1.1.1.1", "admin");
         agotarAlUsuario("viewer");
 
-        assertThatThrownBy(() -> limiter.checkAllowed("1.1.1.1", "viewer"))
+        assertThatThrownBy(() -> limiter.acquire("1.1.1.1", "viewer"))
                 .isInstanceOf(TooManyRequestsException.class);
     }
 
@@ -259,7 +288,7 @@ class LoginRateLimiterTest {
 
         fallar("1.1.1.1", "admin", 5);
 
-        assertThatThrownBy(() -> limiter.checkAllowed("1.1.1.1", "admin"))
+        assertThatThrownBy(() -> limiter.acquire("1.1.1.1", "admin"))
                 .isInstanceOf(TooManyRequestsException.class);
     }
 
@@ -268,19 +297,18 @@ class LoginRateLimiterTest {
         limiter.recordSuccess("1.1.1.1", " Admin ");
         agotarAlUsuario("admin");
 
-        assertThatCode(() -> limiter.checkAllowed("1.1.1.1", "ADMIN")).doesNotThrowAnyException();
+        assertThatCode(() -> limiter.acquire("1.1.1.1", "ADMIN")).doesNotThrowAnyException();
     }
 
     @Test
     void losParesConocidosTienenTopeDeMemoriaYSeHaceSitioCuandoCaducan() {
-        for (int i = 0; i < LoginRateLimiter.MAX_TRACKED_KEYS + 500; i++) {
-            limiter.recordSuccess("10." + (i / 250) + "." + (i % 250) + ".1", "admin");
-        }
-        assertThat(limiter.knownPairCount()).isEqualTo(LoginRateLimiter.MAX_TRACKED_KEYS);
+        var acotado = conTope();
+        for (int i = 0; i < TOPE + 50; i++) acotado.recordSuccess("ip-" + i, "admin");
+        assertThat(acotado.knownPairCount()).isEqualTo(TOPE);
 
         clock.advance(Duration.ofHours(25)); // todos caducados: el siguiente purga y entra
-        limiter.recordSuccess("200.200.200.200", "admin");
-        assertThat(limiter.knownPairCount()).isEqualTo(1);
+        acotado.recordSuccess("200.200.200.200", "admin");
+        assertThat(acotado.knownPairCount()).isEqualTo(1);
     }
 
     // ── Log solo en la transición a bloqueado ─────────────────────────────────────────────────────
@@ -289,7 +317,7 @@ class LoginRateLimiterTest {
     void elBloqueoSeRegistraUnaSolaVezAunqueLleguenMuchosIntentosRechazados() {
         fallar("1.1.1.1", "admin", 5);
         for (int i = 0; i < 50; i++) {
-            assertThatThrownBy(() -> limiter.checkAllowed("1.1.1.1", "admin"))
+            assertThatThrownBy(() -> limiter.acquire("1.1.1.1", "admin"))
                     .isInstanceOf(TooManyRequestsException.class);
         }
 
@@ -299,11 +327,11 @@ class LoginRateLimiterTest {
     @Test
     void unBloqueoNuevoTrasLaVentanaSeVuelveARegistrar() {
         fallar("1.1.1.1", "admin", 5);
-        assertThatThrownBy(() -> limiter.checkAllowed("1.1.1.1", "admin")).isInstanceOf(TooManyRequestsException.class);
+        assertThatThrownBy(() -> limiter.acquire("1.1.1.1", "admin")).isInstanceOf(TooManyRequestsException.class);
 
         clock.advance(Duration.ofSeconds(61));
         fallar("1.1.1.1", "admin", 5);
-        assertThatThrownBy(() -> limiter.checkAllowed("1.1.1.1", "admin")).isInstanceOf(TooManyRequestsException.class);
+        assertThatThrownBy(() -> limiter.acquire("1.1.1.1", "admin")).isInstanceOf(TooManyRequestsException.class);
 
         assertThat(avisosDeBloqueo()).isEqualTo(2);
     }
@@ -311,7 +339,7 @@ class LoginRateLimiterTest {
     @Test
     void elLogDelBloqueoNoIncluyeElNombreDeUsuario() {
         for (int i = 0; i < 10; i++) fallar("9.9.9." + i, "victima-\nforjada", 1);
-        assertThatThrownBy(() -> limiter.checkAllowed("9.9.9.99", "victima-\nforjada"))
+        assertThatThrownBy(() -> limiter.acquire("9.9.9.99", "victima-\nforjada"))
                 .isInstanceOf(TooManyRequestsException.class);
 
         assertThat(avisosDeBloqueo()).isEqualTo(1);

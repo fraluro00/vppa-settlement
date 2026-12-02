@@ -28,14 +28,15 @@ public class LoginRateLimiter {
 
     private static final Logger log = LoggerFactory.getLogger(LoginRateLimiter.class);
 
-    /** Tope de claves en memoria: un atacante que inventa usuarios no puede hacerla crecer sin límite. */
-    static final int MAX_TRACKED_KEYS = 10_000;
+    /** Tope de claves en memoria por defecto: un atacante que inventa usuarios no puede hacerla crecer sin límite. */
+    static final int DEFAULT_MAX_TRACKED_KEYS = 10_000;
 
     private final Clock clock;
     private final Duration window;
     private final int maxFailuresPerIp;
     private final int maxFailuresPerUsername;
     private final Duration knownPairTtl;
+    private final int maxTrackedKeys;
 
     private final Map<String, Deque<Instant>> failuresByIp = new HashMap<>();
     private final Map<String, Deque<Instant>> failuresByUsername = new HashMap<>();
@@ -49,16 +50,18 @@ public class LoginRateLimiter {
             @Value("${app.security.login-rate-limit.window:PT1M}") Duration window,
             @Value("${app.security.login-rate-limit.max-failures-per-ip:5}") int maxFailuresPerIp,
             @Value("${app.security.login-rate-limit.max-failures-per-username:10}") int maxFailuresPerUsername,
-            @Value("${app.security.login-rate-limit.known-pair-ttl:PT24H}") Duration knownPairTtl) {
+            @Value("${app.security.login-rate-limit.known-pair-ttl:PT24H}") Duration knownPairTtl,
+            @Value("${app.security.login-rate-limit.max-tracked-keys:10000}") int maxTrackedKeys) {
         this.clock = clock;
         this.window = window;
         this.maxFailuresPerIp = maxFailuresPerIp;
         this.maxFailuresPerUsername = maxFailuresPerUsername;
         this.knownPairTtl = knownPairTtl;
+        this.maxTrackedKeys = maxTrackedKeys;
     }
 
     /** Lanza {@link TooManyRequestsException} si la IP o el usuario han agotado sus intentos fallidos. */
-    public synchronized void checkAllowed(String ip, String username) {
+    private void checkAllowed(String ip, String username) {
         var now = clock.instant();
         var byIp = retryAfter(failuresByIp.get(ip), maxFailuresPerIp, now);
         var byUser = isKnownPair(ip, username, now)
@@ -77,8 +80,8 @@ public class LoginRateLimiter {
     private void logBlockOnce(String key, Instant now, Duration wait, String who) {
         var until = blockLoggedUntil.get(key);
         if (until != null && until.isAfter(now)) return;
-        if (blockLoggedUntil.size() >= MAX_TRACKED_KEYS) blockLoggedUntil.values().removeIf(t -> !t.isAfter(now));
-        if (blockLoggedUntil.size() < MAX_TRACKED_KEYS) blockLoggedUntil.put(key, now.plus(wait));
+        if (blockLoggedUntil.size() >= maxTrackedKeys) blockLoggedUntil.values().removeIf(t -> !t.isAfter(now));
+        if (blockLoggedUntil.size() < maxTrackedKeys) blockLoggedUntil.put(key, now.plus(wait));
         log.warn("Login bloqueado por exceso de intentos fallidos para {} durante {} s", who, wait.toSeconds());
     }
 
@@ -92,7 +95,7 @@ public class LoginRateLimiter {
         recordFailure(ip, username);
     }
 
-    public synchronized void recordFailure(String ip, String username) {
+    private void recordFailure(String ip, String username) {
         var now = clock.instant();
         record(failuresByIp, ip, now);
         record(failuresByUsername, normalize(username), now);
@@ -118,6 +121,16 @@ public class LoginRateLimiter {
         return lastSuccessByPair.size();
     }
 
+    /** Solo para tests: cuántas IP con fallos recientes hay en memoria. */
+    synchronized int trackedIpCount() {
+        return failuresByIp.size();
+    }
+
+    /** Solo para tests: cuántos usuarios con fallos recientes hay en memoria. */
+    synchronized int trackedUsernameCount() {
+        return failuresByUsername.size();
+    }
+
     private static String pairKey(String ip, String username) {
         return ip + '|' + normalize(username);
     }
@@ -133,10 +146,10 @@ public class LoginRateLimiter {
 
     private void rememberPair(String ip, String username, Instant now) {
         var key = pairKey(ip, username);
-        if (!lastSuccessByPair.containsKey(key) && lastSuccessByPair.size() >= MAX_TRACKED_KEYS) {
+        if (!lastSuccessByPair.containsKey(key) && lastSuccessByPair.size() >= maxTrackedKeys) {
             lastSuccessByPair.values().removeIf(t -> !t.plus(knownPairTtl).isAfter(now));
             // Sigue lleno: el par nuevo no se recuerda y su usuario queda sujeto al límite por usuario.
-            if (lastSuccessByPair.size() >= MAX_TRACKED_KEYS) return;
+            if (lastSuccessByPair.size() >= maxTrackedKeys) return;
         }
         lastSuccessByPair.put(key, now);
     }
@@ -152,9 +165,9 @@ public class LoginRateLimiter {
     private void record(Map<String, Deque<Instant>> byKey, String key, Instant now) {
         var failures = byKey.get(key);
         if (failures == null) {
-            if (byKey.size() >= MAX_TRACKED_KEYS) purgeExpired(byKey, now);
+            if (byKey.size() >= maxTrackedKeys) purgeExpired(byKey, now);
             // Sigue lleno: la clave nueva no se registra (el contador de la otra dimensión sigue frenando).
-            if (byKey.size() >= MAX_TRACKED_KEYS) return;
+            if (byKey.size() >= maxTrackedKeys) return;
             failures = new ArrayDeque<>();
             byKey.put(key, failures);
         }
