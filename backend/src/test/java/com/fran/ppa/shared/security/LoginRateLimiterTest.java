@@ -9,7 +9,14 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 
 class LoginRateLimiterTest {
 
@@ -22,6 +29,24 @@ class LoginRateLimiterTest {
         @Override public ZoneOffset getZone() { return ZoneOffset.UTC; }
         @Override public Clock withZone(java.time.ZoneId zone) { return this; }
         @Override public Instant instant() { return now; }
+    }
+
+    private final ListAppender<ILoggingEvent> logs = new ListAppender<>();
+    private final Logger rateLimiterLog = (Logger) LoggerFactory.getLogger(LoginRateLimiter.class);
+
+    @BeforeEach
+    void capturarLogs() {
+        logs.start();
+        rateLimiterLog.addAppender(logs);
+    }
+
+    @AfterEach
+    void soltarLogs() {
+        rateLimiterLog.detachAppender(logs);
+    }
+
+    private long avisosDeBloqueo() {
+        return logs.list.stream().filter(e -> e.getLevel() == Level.WARN).count();
     }
 
     private final ManualClock clock = new ManualClock();
@@ -256,5 +281,47 @@ class LoginRateLimiterTest {
         clock.advance(Duration.ofHours(25)); // todos caducados: el siguiente purga y entra
         limiter.recordSuccess("200.200.200.200", "admin");
         assertThat(limiter.knownPairCount()).isEqualTo(1);
+    }
+
+    // ── Log solo en la transición a bloqueado ─────────────────────────────────────────────────────
+
+    @Test
+    void elBloqueoSeRegistraUnaSolaVezAunqueLleguenMuchosIntentosRechazados() {
+        fallar("1.1.1.1", "admin", 5);
+        for (int i = 0; i < 50; i++) {
+            assertThatThrownBy(() -> limiter.checkAllowed("1.1.1.1", "admin"))
+                    .isInstanceOf(TooManyRequestsException.class);
+        }
+
+        assertThat(avisosDeBloqueo()).isEqualTo(1);
+    }
+
+    @Test
+    void unBloqueoNuevoTrasLaVentanaSeVuelveARegistrar() {
+        fallar("1.1.1.1", "admin", 5);
+        assertThatThrownBy(() -> limiter.checkAllowed("1.1.1.1", "admin")).isInstanceOf(TooManyRequestsException.class);
+
+        clock.advance(Duration.ofSeconds(61));
+        fallar("1.1.1.1", "admin", 5);
+        assertThatThrownBy(() -> limiter.checkAllowed("1.1.1.1", "admin")).isInstanceOf(TooManyRequestsException.class);
+
+        assertThat(avisosDeBloqueo()).isEqualTo(2);
+    }
+
+    @Test
+    void elLogDelBloqueoNoIncluyeElNombreDeUsuario() {
+        for (int i = 0; i < 10; i++) fallar("9.9.9." + i, "victima-\nforjada", 1);
+        assertThatThrownBy(() -> limiter.checkAllowed("9.9.9.99", "victima-\nforjada"))
+                .isInstanceOf(TooManyRequestsException.class);
+
+        assertThat(avisosDeBloqueo()).isEqualTo(1);
+        assertThat(logs.list.get(0).getFormattedMessage()).doesNotContain("victima").doesNotContain("\n");
+    }
+
+    @Test
+    void sinBloqueoNoSeRegistraNada() {
+        fallar("1.1.1.1", "admin", 4);
+
+        assertThat(avisosDeBloqueo()).isZero();
     }
 }

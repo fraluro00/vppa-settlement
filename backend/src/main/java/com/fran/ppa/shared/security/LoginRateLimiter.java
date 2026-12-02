@@ -39,6 +39,8 @@ public class LoginRateLimiter {
 
     private final Map<String, Deque<Instant>> failuresByIp = new HashMap<>();
     private final Map<String, Deque<Instant>> failuresByUsername = new HashMap<>();
+    /** Hasta cuándo dura el bloqueo ya registrado en el log de cada IP o usuario, para registrarlo una sola vez. */
+    private final Map<String, Instant> blockLoggedUntil = new HashMap<>();
     /** Último login correcto de cada par «ip|usuario». */
     private final Map<String, Instant> lastSuccessByPair = new HashMap<>();
 
@@ -64,9 +66,20 @@ public class LoginRateLimiter {
                 : retryAfter(failuresByUsername.get(normalize(username)), maxFailuresPerUsername, now);
         var wait = byIp.compareTo(byUser) >= 0 ? byIp : byUser;
         if (!wait.isZero()) {
-            log.warn("Login bloqueado por exceso de intentos fallidos desde {} (reintento en {} s)", ip, wait.toSeconds());
+            // Solo la transición a bloqueado: durante un ataque, un aviso por petición inflaría el log. El nombre
+            // de usuario no se escribe (lo controla quien ataca).
+            if (!byIp.isZero()) logBlockOnce("ip|" + ip, now, byIp, "la IP " + ip);
+            if (!byUser.isZero()) logBlockOnce("user|" + normalize(username), now, byUser, "un usuario (último intento desde " + ip + ")");
             throw new TooManyRequestsException(wait);
         }
+    }
+
+    private void logBlockOnce(String key, Instant now, Duration wait, String who) {
+        var until = blockLoggedUntil.get(key);
+        if (until != null && until.isAfter(now)) return;
+        if (blockLoggedUntil.size() >= MAX_TRACKED_KEYS) blockLoggedUntil.values().removeIf(t -> !t.isAfter(now));
+        if (blockLoggedUntil.size() < MAX_TRACKED_KEYS) blockLoggedUntil.put(key, now.plus(wait));
+        log.warn("Login bloqueado por exceso de intentos fallidos para {} durante {} s", who, wait.toSeconds());
     }
 
     /**
@@ -97,6 +110,7 @@ public class LoginRateLimiter {
         failuresByIp.clear();
         failuresByUsername.clear();
         lastSuccessByPair.clear();
+        blockLoggedUntil.clear();
     }
 
     /** Solo para tests: cuántos pares (IP, usuario) conocidos hay en memoria. */
