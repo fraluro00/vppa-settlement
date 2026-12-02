@@ -29,7 +29,8 @@ import org.springframework.web.bind.annotation.RestController;
 /** Las cabeceras de seguridad salen en todas las respuestas de la API, también en las de error. */
 @WebMvcTest({AuthController.class, NotificationStreamController.class, SecurityHeadersTest.RutasDeApoyo.class})
 @Import({SecurityConfig.class, GlobalExceptionHandler.class, InMemoryUserConfig.class, AuthService.class,
-        LoginRateLimiter.class, ClockConfig.class, SecurityHeadersTest.RutasDeApoyo.class})
+        LoginRateLimiter.class, ClockConfig.class, SecurityHeadersTest.RutasDeApoyo.class,
+        SseExecutorTestConfig.class})
 class SecurityHeadersTest {
 
     /** Respuestas de prueba: un recurso autenticado, uno solo de ADMIN y las rutas públicas de Swagger. */

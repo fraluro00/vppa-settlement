@@ -56,7 +56,8 @@ import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest({ContractController.class, PriceController.class, SettlementController.class, AlertController.class,
         NotificationStreamController.class})
-@Import({SecurityConfig.class, GlobalExceptionHandler.class, InMemoryUserConfig.class})
+@Import({SecurityConfig.class, GlobalExceptionHandler.class, InMemoryUserConfig.class,
+        SseExecutorTestConfig.class})
 class SecurityRulesTest {
 
     @Autowired MockMvc mvc;
