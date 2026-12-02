@@ -6,8 +6,6 @@ import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
@@ -39,15 +37,10 @@ public class AuthService {
 
     /** Lanza TooManyRequestsException, sin ni siquiera comprobar la contraseña, si la IP o el usuario están bloqueados. */
     public LoginResponse login(String username, String rawPassword, String clientIp) {
-        rateLimiter.checkAllowed(clientIp, username);
-        Authentication authentication;
-        try {
-            authentication = authManager.authenticate(
-                    new UsernamePasswordAuthenticationToken(username, rawPassword));
-        } catch (AuthenticationException e) {
-            rateLimiter.recordFailure(clientIp, username);
-            throw e;
-        }
+        // El intento se cuenta ya, antes de comprobar la contraseña; si falla no hay nada más que hacer.
+        rateLimiter.acquire(clientIp, username);
+        var authentication = authManager.authenticate(
+                new UsernamePasswordAuthenticationToken(username, rawPassword));
         rateLimiter.recordSuccess(clientIp, username);
 
         var roleAuthorities = authentication.getAuthorities().stream()

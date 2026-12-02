@@ -59,6 +59,16 @@ public class LoginRateLimiter {
         }
     }
 
+    /**
+     * Comprueba el límite y cuenta el intento en un solo paso atómico, como si fuera un fallo: si el login
+     * sale bien, {@link #recordSuccess} lo deshace. Hacerlo en dos pasos (comprobar, autenticar con bcrypt,
+     * contar) dejaba pasar a todas las peticiones en vuelo a la vez: una ráfaga en paralelo saltaba el límite.
+     */
+    public synchronized void acquire(String ip, String username) {
+        checkAllowed(ip, username);
+        recordFailure(ip, username);
+    }
+
     public synchronized void recordFailure(String ip, String username) {
         var now = clock.instant();
         record(failuresByIp, ip, now);

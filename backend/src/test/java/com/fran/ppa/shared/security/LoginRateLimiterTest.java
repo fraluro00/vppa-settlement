@@ -29,8 +29,7 @@ class LoginRateLimiterTest {
 
     private void fallar(String ip, String usuario, int veces) {
         for (int i = 0; i < veces; i++) {
-            limiter.checkAllowed(ip, usuario);
-            limiter.recordFailure(ip, usuario);
+            limiter.acquire(ip, usuario);
         }
     }
 

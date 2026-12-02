@@ -1,5 +1,6 @@
 package com.fran.ppa.shared.security;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -8,6 +9,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fran.ppa.shared.config.ClockConfig;
 import com.fran.ppa.shared.web.GlobalExceptionHandler;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -111,5 +117,46 @@ class LoginRateLimitTest {
         for (int i = 0; i < 10; i++) login("", "x", "9.9.9.9").andExpect(status().isBadRequest());
 
         login("admin", "admin", "9.9.9.9").andExpect(status().isOk());
+    }
+
+    /** Lanza N logins incorrectos a la vez (cada uno desde la IP que da {@code ipDe}) y devuelve los códigos HTTP. */
+    private List<Integer> enParalelo(int n, java.util.function.IntFunction<String> ipDe) throws Exception {
+        var pool = Executors.newFixedThreadPool(n);
+        try {
+            var listos = new CountDownLatch(n);
+            var salida = new CountDownLatch(1);
+            var resultados = new ArrayList<Future<Integer>>();
+            for (int i = 0; i < n; i++) {
+                int numero = i;
+                resultados.add(pool.submit(() -> {
+                    listos.countDown();
+                    salida.await();
+                    return login("admin", "mal", ipDe.apply(numero)).andReturn().getResponse().getStatus();
+                }));
+            }
+            listos.await();
+            salida.countDown();
+            var codigos = new ArrayList<Integer>();
+            for (var r : resultados) codigos.add(r.get());
+            return codigos;
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void veinteLoginsIncorrectosEnParaleloDesdeUnaIpSoloDejanPasarCinco() throws Exception {
+        var codigos = enParalelo(20, i -> "9.9.9.9");
+
+        assertThat(codigos.stream().filter(c -> c == 401)).hasSize(5);
+        assertThat(codigos.stream().filter(c -> c == 429)).hasSize(15);
+    }
+
+    @Test
+    void treintaLoginsEnParaleloDesdeIpDistintasContraUnUsuarioSoloDejanPasarDiez() throws Exception {
+        var codigos = enParalelo(30, i -> "6.6.6." + i);
+
+        assertThat(codigos.stream().filter(c -> c == 401)).hasSize(10);
+        assertThat(codigos.stream().filter(c -> c == 429)).hasSize(20);
     }
 }
