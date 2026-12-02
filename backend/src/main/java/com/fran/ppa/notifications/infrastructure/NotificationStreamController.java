@@ -1,6 +1,7 @@
 package com.fran.ppa.notifications.infrastructure;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
@@ -38,6 +39,15 @@ public class NotificationStreamController {
     record Subscriber(String username, Set<String> authorities, SseEmitter emitter) {}
 
     final CopyOnWriteArrayList<Subscriber> subscribers = new CopyOnWriteArrayList<>();
+
+    /**
+     * Serializa solo las altas: el alta y la expulsión por el tope de un usuario deben ser un único paso. Sin él,
+     * dos altas simultáneas verían el mismo stream como el más antiguo y lo expulsarían (y le avisarían con
+     * {@code replaced}) las dos. El recuento final saldría igual, porque cada alta expulsa lo que sobra de lo que
+     * ve; por eso el test cuenta los avisos por stream y no solo cuántos quedan. Las bajas y los envíos no lo
+     * necesitan (la lista es concurrente).
+     */
+    private final Object registerLock = new Object();
 
     /** Se activa al empezar el apagado: las suscripciones nuevas se rechazan con 503. */
     private volatile boolean shuttingDown;
@@ -118,9 +128,9 @@ public class NotificationStreamController {
 
     void register(String username, Set<String> authorities, SseEmitter emitter) {
         var sub = new Subscriber(username, authorities, emitter);
-        var evicted = new java.util.ArrayList<Subscriber>();
+        var evicted = new ArrayList<Subscriber>();
         // Alta y expulsión juntas: dos altas simultáneas del mismo usuario no deben pasarse del tope.
-        synchronized (subscribers) {
+        synchronized (registerLock) {
             subscribers.add(sub);
             var mine = subscribers.stream().filter(s -> s.username().equals(username)).toList();
             for (int i = 0; i < mine.size() - MAX_STREAMS_PER_USER; i++) {

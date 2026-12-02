@@ -352,6 +352,59 @@ class NotificationStreamControllerTest {
         assertThat(streamsDe(controller, "alice")).isEqualTo(3);
     }
 
+    /** Un emitter que cuenta cuántas veces se le escribe y se le cierra. */
+    private static final class EmitterContador extends SseEmitter {
+        final java.util.concurrent.atomic.AtomicInteger escrituras = new java.util.concurrent.atomic.AtomicInteger();
+        final java.util.concurrent.atomic.AtomicInteger cierres = new java.util.concurrent.atomic.AtomicInteger();
+
+        EmitterContador() { super(60_000L); }
+
+        @Override public void send(SseEventBuilder evento) { escrituras.incrementAndGet(); }
+
+        @Override public void complete() { cierres.incrementAndGet(); }
+    }
+
+    @Test
+    void conAltasAlineadasEnRondasCadaStreamExpulsadoSeAvisaYSeCierraUnaSolaVez() throws Exception {
+        var controller = new NotificationStreamController(Runnable::run);
+        final int hilos = 8;
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(hilos);
+        var todos = new java.util.concurrent.CopyOnWriteArrayList<EmitterContador>();
+        var incumplimientos = new java.util.ArrayList<String>();
+        try {
+            for (int ronda = 0; ronda < 400; ronda++) {
+                var barrera = new java.util.concurrent.CyclicBarrier(hilos); // todas a la vez, para que se pisen
+                var tareas = new java.util.ArrayList<java.util.concurrent.Callable<Void>>();
+                for (int h = 0; h < hilos; h++) {
+                    tareas.add(() -> {
+                        var emitter = new EmitterContador();
+                        todos.add(emitter);
+                        barrera.await();
+                        controller.register("alice", Set.of("ROLE_VIEWER"), emitter);
+                        return null;
+                    });
+                }
+                for (var f : pool.invokeAll(tareas)) f.get();
+                var abiertos = streamsDe(controller, "alice");
+                if (abiertos != 3) incumplimientos.add("ronda " + ronda + ": " + abiertos + " abiertos");
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+
+        for (var emitter : todos) {
+            if (emitter.escrituras.get() > 1 || emitter.cierres.get() > 1) {
+                incumplimientos.add("un stream recibió " + emitter.escrituras + " avisos y " + emitter.cierres + " cierres");
+                break;
+            }
+        }
+        assertThat(incumplimientos)
+                .as("tras cada ronda, 3 abiertos, y a cada expulsado un solo aviso y un solo cierre").isEmpty();
+        // Expulsados + vigentes = todos: nadie se queda sin tratar.
+        assertThat(todos.stream().filter(e -> e.cierres.get() == 1).count() + streamsDe(controller, "alice"))
+                .isEqualTo(todos.size());
+    }
+
     @Test
     void elEndpointRespetaElTopeAlAbrirStreamsReales() {
         var controller = new NotificationStreamController(Runnable::run);
