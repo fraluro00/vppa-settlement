@@ -392,6 +392,30 @@ describe('AlertsPage', () => {
     });
   });
 
+  describe('máximo de alertas', () => {
+    it('un 409 al crear muestra el mensaje del servidor junto al formulario', async () => {
+      const err = new HttpErrorResponse({
+        status: 409,
+        error: { detail: 'Has alcanzado el máximo de 50 alertas. Borra alguna para crear otra.' },
+      });
+      const { q, type, submit, toast } = await setup({ create: () => throwError(() => err) });
+      await type('input-threshold', '10');
+      await submit();
+
+      expect(q('form-error')?.textContent).toContain('máximo de 50 alertas');
+      expect(toast.success).not.toHaveBeenCalled();
+    });
+
+    it('un 409 sin detalle usa un mensaje propio', async () => {
+      const err = new HttpErrorResponse({ status: 409, error: {} });
+      const { q, type, submit } = await setup({ create: () => throwError(() => err) });
+      await type('input-threshold', '10');
+      await submit();
+
+      expect(q('form-error')?.textContent).toContain('máximo de alertas');
+    });
+  });
+
   describe('borrado', () => {
     const borrar = (section: HTMLElement, index = 0) =>
       section.querySelectorAll<HTMLElement>('[data-testid="btn-borrar"]')[index];

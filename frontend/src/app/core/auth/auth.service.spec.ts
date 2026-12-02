@@ -44,6 +44,22 @@ describe('AuthService', () => {
     expect(sessionStorage.getItem('auth')).toContain('tok');
   });
 
+  it('guarda el nombre canónico del servidor aunque se escriba con otra grafía', () => {
+    service.login('ADMIN', 'secret').subscribe();
+    http
+      .expectOne(`${API_URL}/auth/login`)
+      .flush({ token: 'tok', role: 'ADMIN', username: 'admin', expiresIn: 3600 });
+
+    expect(service.username()).toBe('admin');
+  });
+
+  it('si el servidor no envía el nombre usa el escrito', () => {
+    service.login('admin', 'secret').subscribe();
+    http.expectOne(`${API_URL}/auth/login`).flush({ token: 'tok', role: 'ADMIN', expiresIn: 3600 });
+
+    expect(service.username()).toBe('admin');
+  });
+
   it('logout limpia signal y sessionStorage', () => {
     service.login('admin', 'secret').subscribe();
     http.expectOne(`${API_URL}/auth/login`).flush({ token: 'tok', role: 'ADMIN', expiresIn: 3600 });

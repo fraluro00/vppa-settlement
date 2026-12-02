@@ -65,5 +65,6 @@ class GetAlertUseCaseTest {
         }
         @Override public void deleteById(UUID id) {}
         @Override public List<PriceAlert> findAllActive() { return List.of(); }
+        @Override public long countByOwner(String owner) { return 0; }
     }
 }

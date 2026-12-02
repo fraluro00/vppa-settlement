@@ -210,6 +210,48 @@ describe('App', () => {
       expect(indicator().textContent?.trim()).toBe('Conectando…');
     });
 
+    it('abierto en otra pestaña: «Abierto en otra pestaña» y el botón «Reconectar aquí»', async () => {
+      const { indicator, fixture } = await setup('replaced');
+      const button = fixture.nativeElement.querySelector(
+        '[data-testid="btn-live-reconnect"]',
+      ) as HTMLButtonElement;
+
+      expect(indicator().textContent?.trim()).toBe('Abierto en otra pestaña');
+      expect(indicator().getAttribute('data-status')).toBe('replaced');
+      expect(button.textContent?.trim()).toBe('Reconectar aquí');
+    });
+
+    it('«Reconectar aquí» vuelve a conectar el stream en esta pestaña', async () => {
+      const { fixture, stream } = await setup('replaced');
+      stream.connect.mockClear(); // la conexión inicial de la sesión no cuenta
+
+      (
+        fixture.nativeElement.querySelector('[data-testid="btn-live-reconnect"]') as HTMLButtonElement
+      ).click();
+
+      expect(stream.connect).toHaveBeenCalledTimes(1);
+    });
+
+    it('el botón solo aparece en replaced y desaparece al recuperar el stream', async () => {
+      const { fixture, stream, refresh } = await setup('open');
+      const button = () => fixture.nativeElement.querySelector('[data-testid="btn-live-reconnect"]');
+      expect(button()).toBeNull();
+
+      stream.status.set('replaced');
+      await refresh();
+      expect(button()).not.toBeNull();
+
+      stream.status.set('open');
+      await refresh();
+      expect(button()).toBeNull();
+
+      for (const status of ['connecting', 'reconnecting', 'closed'] as const) {
+        stream.status.set(status);
+        await refresh();
+        expect(button()).toBeNull();
+      }
+    });
+
     it('es una región aria-live polite', async () => {
       const { indicator } = await setup('open');
       expect(indicator().getAttribute('aria-live')).toBe('polite');

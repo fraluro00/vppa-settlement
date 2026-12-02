@@ -22,6 +22,7 @@ const LIVE_LABELS: Record<StreamStatus, string | null> = {
   open: 'En vivo',
   connecting: 'Conectando…',
   reconnecting: 'Reconectando…',
+  replaced: 'Abierto en otra pestaña',
   closed: null,
 };
 
@@ -54,6 +55,11 @@ export class App {
         void this.router.navigate(['/login']);
       });
     });
+  }
+
+  /** «Reconectar aquí»: vuelve a abrir el stream en esta pestaña (y el servidor cierra el de otra). */
+  protected reconnectHere(): void {
+    this.stream.connect();
   }
 
   protected logout(): void {

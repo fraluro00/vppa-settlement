@@ -100,4 +100,15 @@ class PriceAlertPersistenceTest {
         assertThat(result.totalElements()).isEqualTo(2);
         assertThat(result.content()).allMatch(a -> "alice".equals(a.owner()));
     }
+
+    @Test
+    void cuentaLasAlertasDeCadaPropietario() {
+        adapter.save(new PriceAlert(UUID.randomUUID(), "contador-a", new BigDecimal("10"), AlertDirection.ABOVE, true));
+        adapter.save(new PriceAlert(UUID.randomUUID(), "contador-a", new BigDecimal("20"), AlertDirection.BELOW, false));
+        adapter.save(new PriceAlert(UUID.randomUUID(), "contador-b", new BigDecimal("30"), AlertDirection.ABOVE, true));
+
+        assertThat(adapter.countByOwner("contador-a")).isEqualTo(2); // activas o no
+        assertThat(adapter.countByOwner("contador-b")).isEqualTo(1);
+        assertThat(adapter.countByOwner("nadie")).isZero();
+    }
 }

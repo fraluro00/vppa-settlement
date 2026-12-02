@@ -18,6 +18,7 @@ import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.time.LocalDate;
@@ -100,8 +101,11 @@ public class ContractController {
                 r.page(), r.size(), r.totalElements(), r.totalPages());
     }
 
+    /** Longitud de la columna contracts.counterparty (VARCHAR(120)): más allá fallaría en la base con un 500. */
+    static final int COUNTERPARTY_MAX = 120;
+
     record CreateContractRequest(
-            @NotBlank String counterparty,
+            @NotBlank @Size(max = COUNTERPARTY_MAX, message = "no puede superar {max} caracteres") String counterparty,
             @NotNull PpaType type,
             @NotNull Technology technology,
             @NotNull @Positive @Digits(integer = 8, fraction = 2) BigDecimal fixedPriceEurMwh,
@@ -110,7 +114,7 @@ public class ContractController {
             LocalDate endDate) {}
 
     record UpdateContractRequest(
-            @NotBlank String counterparty,
+            @NotBlank @Size(max = COUNTERPARTY_MAX, message = "no puede superar {max} caracteres") String counterparty,
             @NotNull PpaType type,
             @NotNull Technology technology,
             @NotNull @Positive @Digits(integer = 8, fraction = 2) BigDecimal fixedPriceEurMwh,

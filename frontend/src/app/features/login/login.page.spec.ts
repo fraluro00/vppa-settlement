@@ -5,13 +5,17 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute } from '@angular/router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { of, throwError } from 'rxjs';
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { LoginPage } from './login.page';
 import { AuthService } from '../../core/auth/auth.service';
 
-function makeAuthStub(result: 'ok' | 401 | 500) {
+function makeAuthStub(result: 'ok' | 401 | 500 | HttpErrorResponse) {
   const obs =
-    result === 'ok' ? of(undefined) : throwError(() => new HttpErrorResponse({ status: result }));
+    result === 'ok'
+      ? of(undefined)
+      : throwError(() =>
+          result instanceof HttpErrorResponse ? result : new HttpErrorResponse({ status: result }),
+        );
   return { login: vi.fn(() => obs) } as unknown as AuthService;
 }
 
@@ -23,7 +27,10 @@ function makeRoute(returnUrl: string | null = null) {
   };
 }
 
-async function setup(result: 'ok' | 401 | 500 = 'ok', returnUrl: string | null = null) {
+async function setup(
+  result: 'ok' | 401 | 500 | HttpErrorResponse = 'ok',
+  returnUrl: string | null = null,
+) {
   const auth = makeAuthStub(result);
   await TestBed.configureTestingModule({
     imports: [LoginPage],
@@ -108,5 +115,101 @@ describe('LoginPage', () => {
     fixture.detectChanges();
     await submit(fixture);
     expect(auth.login).toHaveBeenCalled();
+  });
+
+  describe('tamaños de entrada', () => {
+    it('limita la longitud de los campos en el navegador (64 y 72)', async () => {
+      const { el } = await setup();
+      const get = (id: string) => el.querySelector(`[data-testid="${id}"]`) as HTMLInputElement;
+      expect(get('input-username').getAttribute('maxlength')).toBe('64');
+      expect(get('input-password').getAttribute('maxlength')).toBe('72');
+    });
+
+    it('un 400 del servidor muestra su mensaje junto al campo, no un error genérico', async () => {
+      const { fixture, el } = await setup(
+        new HttpErrorResponse({
+          status: 400,
+          error: {
+            errors: [
+              { field: 'password', message: 'no puede ocupar más de 72 bytes en UTF-8' },
+            ],
+          },
+        }),
+      );
+      fill(el, 'input-username', 'admin');
+      fill(el, 'input-password', 'é'.repeat(37));
+      await submit(fixture);
+
+      expect(el.querySelector('[data-testid="error-password"]')?.textContent).toContain('72 bytes');
+      expect(el.querySelector('[data-testid="error-username"]')).toBeNull();
+      expect(el.querySelector('[data-testid="login-error"]')).toBeNull(); // no es «credenciales incorrectas»
+    });
+
+    it('un 400 sin campo conocido muestra el mensaje general', async () => {
+      const { fixture, el } = await setup(
+        new HttpErrorResponse({ status: 400, error: { detail: 'Petición no válida' } }),
+      );
+      fill(el, 'input-username', 'admin');
+      fill(el, 'input-password', 'x');
+      await submit(fixture);
+
+      expect(el.querySelector('[data-testid="login-form-error"]')?.textContent).toContain(
+        'Petición no válida',
+      );
+    });
+
+    it('al volver a intentarlo se limpian los mensajes del intento anterior', async () => {
+      const { fixture, el, auth } = await setup(
+        new HttpErrorResponse({ status: 400, error: { detail: 'Petición no válida' } }),
+      );
+      fill(el, 'input-username', 'admin');
+      fill(el, 'input-password', 'x');
+      await submit(fixture);
+      expect(el.querySelector('[data-testid="login-form-error"]')).not.toBeNull();
+
+      (auth.login as unknown as ReturnType<typeof vi.fn>).mockReturnValue(of(undefined));
+      fill(el, 'input-password', 'y');
+      await submit(fixture);
+      expect(el.querySelector('[data-testid="login-form-error"]')).toBeNull();
+    });
+  });
+
+  describe('demasiados intentos (429)', () => {
+    const tooMany = (headers?: HttpHeaders, error?: unknown) =>
+      new HttpErrorResponse({ status: 429, headers, error });
+
+    it('muestra los segundos de Retry-After y no «credenciales incorrectas»', async () => {
+      const { fixture, el } = await setup(tooMany(new HttpHeaders({ 'Retry-After': '42' })));
+      fill(el, 'input-username', 'admin');
+      fill(el, 'input-password', 'x');
+      await submit(fixture);
+
+      expect(el.querySelector('[data-testid="login-form-error"]')?.textContent).toContain(
+        'Espera 42 s',
+      );
+      expect(el.querySelector('[data-testid="login-error"]')).toBeNull();
+    });
+
+    it('sin cabecera usa los segundos del cuerpo', async () => {
+      const { fixture, el } = await setup(tooMany(undefined, { retryAfterSeconds: 17 }));
+      fill(el, 'input-username', 'admin');
+      fill(el, 'input-password', 'x');
+      await submit(fixture);
+
+      expect(el.querySelector('[data-testid="login-form-error"]')?.textContent).toContain(
+        'Espera 17 s',
+      );
+    });
+
+    it('sin cabecera ni cuerpo avisa sin inventar segundos', async () => {
+      const { fixture, el } = await setup(tooMany(new HttpHeaders({ 'Retry-After': 'abc' })));
+      fill(el, 'input-username', 'admin');
+      fill(el, 'input-password', 'x');
+      await submit(fixture);
+
+      const text = el.querySelector('[data-testid="login-form-error"]')?.textContent ?? '';
+      expect(text).toContain('Espera un momento');
+      expect(text).not.toMatch(/\d/);
+    });
   });
 });

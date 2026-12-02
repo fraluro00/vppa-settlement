@@ -184,7 +184,7 @@ border: 1px solid var(--color-rule);
 
 ### Indicador de conexión en vivo (cabecera)
 
-Junto al usuario, en `--text-xs` y `--color-on-header-dim`: punto de 8 px + texto. «En vivo» con el punto en `--color-primary-on-dark`; «Conectando…» y «Reconectando…» con el punto en `--color-warning-on-dark`; sin nada cuando el stream está cerrado. El contenedor es una región `aria-live="polite"` que siempre está en el DOM, para que los cambios de estado se anuncien. El estado nunca depende solo del color: el texto lo dice.
+Junto al usuario, en `--text-xs` y `--color-on-header-dim`: punto de 8 px + texto. «En vivo» con el punto en `--color-primary-on-dark`; «Conectando…» y «Reconectando…» con el punto en `--color-warning-on-dark`; «Abierto en otra pestaña» (el usuario tiene ya 3 streams y el servidor cerró este) con el punto neutro `--color-on-header-dim`, no ámbar porque no es un fallo, y a su lado un botón «Reconectar aquí» (borde fino sobre la cabecera, sin relleno) que reabre el stream en esta pestaña; sin nada cuando el stream está cerrado. El contenedor es una región `aria-live="polite"` que siempre está en el DOM, para que los cambios de estado se anuncien. El estado nunca depende solo del color: el texto lo dice.
 
 ### Botón primario
 

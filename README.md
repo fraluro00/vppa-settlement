@@ -15,6 +15,8 @@ htpasswd -bnBC 10 "" 'tu_password' | tr -d ':\n'
 ```
 En producción, configura `ADMIN_PASSWORD_HASH` y `VIEWER_PASSWORD_HASH` como variables de entorno (ver `.env.example`). En el perfil `demo` (Render), la app no arranca si faltan.
 
+**Límite de intentos:** tras 5 logins fallidos en un minuto desde la misma IP (o 10 contra el mismo usuario) el login responde `429` con `Retry-After` durante el resto de la ventana, aunque se acierte la contraseña; un login correcto reinicia el contador. Si te bloqueas en local, espera ese tiempo o reinicia el backend (el estado está en memoria). Ver el ADR 0007.
+
 ## Arranque en local
 ```bash
 docker compose up -d                          # PostgreSQL, Kafka y Kafka UI (http://localhost:8090)
@@ -60,6 +62,8 @@ Inicia sesión como `admin`, crea una alerta con umbral 250,07 €/MWh, ingiere 
 - Localiza sus avisos por el id de su alerta (no depende de que estén en la primera página del historial) y usa `admin` para no mezclarse con las alertas de otros usuarios.
 - `alerts-live` se salta solo si no hay backend en `localhost:8080` o si se define `BASE_URL` (despliegue); el smoke test (`smoke.spec.ts`) comprueba el login y la pantalla de precios y también se salta sin backend. Si el backend no usa el stub, `alerts-live` falla con un mensaje que lo indica.
 - Variables: `API_URL`, `E2E_ADMIN_USER`/`E2E_ADMIN_PASSWORD`, `E2E_VIEWER_USER`/`E2E_VIEWER_PASSWORD`.
+- `stream-tabs.spec.ts` abre 4 pestañas del mismo usuario: la primera queda como «Abierto en otra pestaña» sin reconectar en bucle, y «Reconectar aquí» la recupera sustituyendo a otra. Necesita el backend local.
+- `legacy-session.spec.ts` comprueba que una sesión abierta con un token sin emisor (`iss`), como las de antes de exigirlo, se cierra, avisa y permite entrar de nuevo. Fabrica los tokens firmándolos con el secreto de desarrollo; si tu backend usa otro, define `E2E_JWT_SECRET` y `E2E_JWT_ISSUER` (por defecto, los de `application.yml`) o el test se salta con un aviso.
 
 ### Plan B de la demo si REE falla
 1. **En local:** el arranque de arriba y, con el backend ya levantado, ingerir el día a mostrar:
@@ -72,3 +76,10 @@ Inicia sesión como `admin`, crea una alerta con umbral 250,07 €/MWh, ingiere 
 
 ## Despliegue de la demo
 Ver `docs/adr/0002-hosting-gratuito.md` y la skill `/desplegar-demo` de Claude Code.
+
+## Licencia
+Código propio bajo licencia [MIT](LICENSE). Las *skills* de terceros de `.claude/skills/` mantienen sus propias licencias: ver [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+
+## Avisos de terceros
+Las *skills* de diseño de `.claude/skills/` son de terceros (MIT y Apache-2.0); sus avisos de copyright están en [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). Se reinstalan o actualizan con `npx skills add <origen>` (los orígenes y versiones están en `skills-lock.json`).
+

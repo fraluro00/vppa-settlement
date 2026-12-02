@@ -9,5 +9,7 @@ interface PriceAlertJpaRepository extends JpaRepository<PriceAlertEntity, UUID> 
 
     Page<PriceAlertEntity> findByOwner(String owner, Pageable pageable);
 
+    long countByOwner(String owner);
+
     java.util.List<PriceAlertEntity> findByActiveTrue();
 }

@@ -1,4 +1,4 @@
-import { signal } from '@angular/core';
+import { Injector, runInInjectionContext, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { API_URL } from '../api/api.config';
@@ -419,4 +419,208 @@ describe('NotificationStreamService', () => {
       expect(reconnections).toBe(0);
     });
   });
+
+  // ── Sustituido por otra pestaña (replaced) ──────────────────────────────────
+
+  const REPLACED_FRAME = 'event: replaced\ndata: {}\n\n';
+
+  describe('replaced', () => {
+    it('al recibir «replaced» no reconecta, deja el estado en replaced y no lo trata como aviso', async () => {
+      service.connect();
+      await tick(6_000);
+      streams[0].push(REPLACED_FRAME);
+      streams[0].end();
+      await tick(10 * 60_000); // sobra tiempo para cualquier reintento
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(service.status()).toBe('replaced');
+      expect(received).toEqual([]);
+      expect(auth.expireSession).not.toHaveBeenCalled();
+    });
+
+    it('«replaced» tampoco reconecta si el stream era recién abierto (no cuenta como fallo con backoff)', async () => {
+      service.connect();
+      await tick(100);
+      streams[0].push(REPLACED_FRAME);
+      streams[0].end();
+      await tick(60_000);
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(service.status()).toBe('replaced');
+    });
+
+    it('un cierre sin «replaced» sigue reconectando como siempre', async () => {
+      service.connect();
+      await tick(6_000);
+      streams[0].end();
+      await tick(250);
+
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(service.status()).toBe('open');
+    });
+
+    it('connect() tras replaced vuelve a abrir el stream y cuenta como reconexión (las pantallas recargan)', async () => {
+      let reconnections = 0;
+      service.reconnected$.subscribe(() => reconnections++);
+      service.connect();
+      await tick(6_000);
+      streams[0].push(REPLACED_FRAME);
+      streams[0].end();
+      await tick(1_000);
+      expect(service.status()).toBe('replaced');
+
+      service.connect(); // «Reconectar aquí»
+      await tick(0);
+
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(service.status()).toBe('open');
+      expect(reconnections).toBe(1);
+    });
+
+    it('tras replaced, un cierre de sesión empieza de cero: la siguiente apertura no cuenta como reconexión', async () => {
+      let reconnections = 0;
+      service.reconnected$.subscribe(() => reconnections++);
+      service.connect();
+      await tick(6_000);
+      streams[0].push(REPLACED_FRAME);
+      streams[0].end();
+      await tick(1_000);
+
+      service.disconnect(); // cerrar sesión
+      service.connect(); // otra sesión
+      await tick(0);
+
+      expect(service.status()).toBe('open');
+      expect(reconnections).toBe(0);
+    });
+
+    it('disconnect() estando en replaced lo deja cerrado', async () => {
+      service.connect();
+      await tick(6_000);
+      streams[0].push(REPLACED_FRAME);
+      streams[0].end();
+      await tick(1_000);
+
+      service.disconnect();
+
+      expect(service.status()).toBe('closed');
+    });
+
+    it('un «replaced» no afecta a la siguiente conexión: si esa se cierra sin él, reconecta', async () => {
+      service.connect();
+      await tick(6_000);
+      streams[0].push(REPLACED_FRAME);
+      streams[0].end();
+      await tick(1_000);
+      service.connect();
+      await tick(6_000);
+      streams[1].end();
+      await tick(250);
+
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+      expect(service.status()).toBe('open');
+    });
+  });
+
+  // ── Varias pestañas del mismo usuario: no hay ping-pong ─────────────────────
+
+  describe('con varias pestañas', () => {
+    const MAX_STREAMS = 3;
+    const HEARTBEAT_MS = 20_000;
+
+    /** El servidor: como mucho 3 streams por usuario; al abrir otro, avisa con «replaced» y cierra el más antiguo. */
+    class FakeServer {
+      requests = 0;
+      private open: FakeStream[] = [];
+
+      handle(init?: RequestInit): Promise<Response> {
+        this.requests++;
+        const stream = new FakeStream();
+        this.open.push(stream);
+        init?.signal?.addEventListener('abort', () => {
+          stream.abort();
+          this.open = this.open.filter((s) => s !== stream);
+        });
+        if (this.open.length > MAX_STREAMS) {
+          const oldest = this.open.shift()!;
+          oldest.push(REPLACED_FRAME);
+          oldest.end();
+        }
+        return Promise.resolve(new Response(stream.body, { status: 200 }));
+      }
+
+      heartbeat(): void {
+        for (const s of this.open) s.push(': ping\n\n');
+      }
+    }
+
+    /** Deja pasar el tiempo con los latidos del servidor, para que el watchdog de silencio no se dispare. */
+    async function pass(server: FakeServer, ms: number) {
+      for (let elapsed = 0; elapsed < ms; elapsed += HEARTBEAT_MS) {
+        server.heartbeat();
+        await tick(HEARTBEAT_MS);
+      }
+    }
+
+    function openTab(server: FakeServer): NotificationStreamService {
+      const injector = Injector.create({
+        parent: TestBed.inject(Injector),
+        providers: [{ provide: SSE_FETCH, useValue: (_url: string, init?: RequestInit) => server.handle(init) }],
+      });
+      return runInInjectionContext(injector, () => new NotificationStreamService());
+    }
+
+    it('con 4 pestañas solo la más antigua queda sustituida y nadie reconecta en bucle', async () => {
+      const server = new FakeServer();
+      const tabs = [openTab(server), openTab(server), openTab(server), openTab(server)];
+      for (const tab of tabs) {
+        tab.connect();
+        await tick(100);
+      }
+
+      await pass(server, 10 * 60_000);
+
+      expect(server.requests).toBe(4); // una por pestaña, y ninguna más en 10 minutos
+      expect(tabs.map((t) => t.status())).toEqual(['replaced', 'open', 'open', 'open']);
+      tabs.forEach((t) => t.disconnect());
+    });
+
+    it('«Reconectar aquí» recupera el stream en esa pestaña y sustituye a otra, sin más reconexiones', async () => {
+      const server = new FakeServer();
+      const tabs = [openTab(server), openTab(server), openTab(server), openTab(server)];
+      for (const tab of tabs) {
+        tab.connect();
+        await tick(100);
+      }
+      await pass(server, 60_000);
+      let reconnections = 0;
+      tabs[0].reconnected$.subscribe(() => reconnections++);
+
+      tabs[0].connect(); // el usuario pulsa «Reconectar aquí» en la pestaña 1
+      await tick(100);
+      await pass(server, 10 * 60_000);
+
+      expect(server.requests).toBe(5);
+      expect(tabs.map((t) => t.status())).toEqual(['open', 'replaced', 'open', 'open']);
+      expect(reconnections).toBe(1);
+      tabs.forEach((t) => t.disconnect());
+    });
+
+    it('con 10 pestañas, 7 quedan sustituidas y las peticiones son exactamente 10', async () => {
+      const server = new FakeServer();
+      const tabs = Array.from({ length: 10 }, () => openTab(server));
+      for (const tab of tabs) {
+        tab.connect();
+        await tick(100);
+      }
+
+      await pass(server, 5 * 60_000);
+
+      expect(server.requests).toBe(10);
+      expect(tabs.filter((t) => t.status() === 'replaced')).toHaveLength(7);
+      expect(tabs.filter((t) => t.status() === 'open')).toHaveLength(3);
+      tabs.forEach((t) => t.disconnect());
+    });
+  });
 });
+

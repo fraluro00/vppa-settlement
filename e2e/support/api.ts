@@ -13,6 +13,10 @@ export const ADMIN = {
   pass: process.env.E2E_ADMIN_PASSWORD ?? 'admin',
 };
 
+/** Secreto y emisor de los JWT de desarrollo (los valores por defecto de application.yml). */
+export const JWT_SECRET = process.env.E2E_JWT_SECRET ?? 'dev-secret-dev-secret-dev-secret-32b';
+export const JWT_ISSUER = process.env.E2E_JWT_ISSUER ?? 'ppa-settlement';
+
 export type Credentials = { user: string; pass: string };
 
 export async function backendIsUp(request: APIRequestContext): Promise<boolean> {

@@ -1,9 +1,13 @@
 package com.fran.ppa.notifications.infrastructure;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.http.HttpStatus;
@@ -23,12 +27,41 @@ public class NotificationStreamController {
 
     static final long SSE_TIMEOUT_MS = 5 * 60_000L;
 
+    /** Streams abiertos a la vez por usuario: al abrir otro se cierra el más antiguo (varias pestañas sí, miles no). */
+    static final int MAX_STREAMS_PER_USER = 3;
+
+    /**
+     * Evento que se manda al stream expulsado justo antes de cerrarlo. El cliente que lo recibe no debe
+     * reconectar solo: si lo hiciera, con más de 3 pestañas se turnarían indefinidamente.
+     */
+    static final String REPLACED_EVENT = "replaced";
+
     record Subscriber(String username, Set<String> authorities, SseEmitter emitter) {}
 
     final CopyOnWriteArrayList<Subscriber> subscribers = new CopyOnWriteArrayList<>();
 
+    /**
+     * Serializa solo las altas: el alta y la expulsión por el tope de un usuario deben ser un único paso. Sin él,
+     * dos altas simultáneas verían el mismo stream como el más antiguo y lo expulsarían (y le avisarían con
+     * {@code replaced}) las dos. El recuento final saldría igual, porque cada alta expulsa lo que sobra de lo que
+     * ve; por eso el test cuenta los avisos por stream y no solo cuántos quedan. Las bajas y los envíos no lo
+     * necesitan (la lista es concurrente).
+     */
+    private final Object registerLock = new Object();
+
     /** Se activa al empezar el apagado: las suscripciones nuevas se rechazan con 503. */
     private volatile boolean shuttingDown;
+
+    /**
+     * Donde se avisa y se cierra a los streams expulsados. Escribir en el socket de un cliente lento o medio
+     * muerto puede bloquear, y no debe retrasar la apertura del stream nuevo: en producción es el pool del
+     * latido, que ya existe para eso.
+     */
+    private final Executor closer;
+
+    public NotificationStreamController(@Qualifier(SseHeartbeatConfig.HEARTBEAT_SCHEDULER) Executor closer) {
+        this.closer = closer;
+    }
 
     @GetMapping(path = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter stream(Authentication auth) {
@@ -46,6 +79,19 @@ public class NotificationStreamController {
         // Carrera mínima: el apagado empezó entre la comprobación de arriba y el registro.
         if (shuttingDown) emitter.complete();
         return emitter;
+    }
+
+    private static void closeReplaced(Subscriber old) {
+        try {
+            old.emitter().send(SseEmitter.event().name(REPLACED_EVENT).data("{}"));
+        } catch (IOException | RuntimeException e) {
+            // Si no se le puede avisar, se cierra igual: reconectará con backoff, que es lo mejor posible.
+        }
+        try {
+            old.emitter().complete();
+        } catch (RuntimeException e) {
+            // Un emitter ya roto no debe impedir cerrar el resto.
+        }
     }
 
     /**
@@ -82,7 +128,24 @@ public class NotificationStreamController {
 
     void register(String username, Set<String> authorities, SseEmitter emitter) {
         var sub = new Subscriber(username, authorities, emitter);
-        subscribers.add(sub);
+        var evicted = new ArrayList<Subscriber>();
+        // Alta y expulsión juntas: dos altas simultáneas del mismo usuario no deben pasarse del tope.
+        synchronized (registerLock) {
+            subscribers.add(sub);
+            var mine = subscribers.stream().filter(s -> s.username().equals(username)).toList();
+            for (int i = 0; i < mine.size() - MAX_STREAMS_PER_USER; i++) {
+                evicted.add(mine.get(i)); // la lista conserva el orden de alta: los primeros son los más antiguos
+            }
+            subscribers.removeAll(evicted);
+        }
+        // Ya no figuran en la lista, así que los avisos no les llegan; el aviso y el cierre van aparte.
+        for (var old : evicted) {
+            try {
+                closer.execute(() -> closeReplaced(old));
+            } catch (RejectedExecutionException e) {
+                closeReplaced(old); // pool parado (apagado): mejor cerrarlo aquí que dejarlo abierto
+            }
+        }
         Runnable remove = () -> subscribers.remove(sub);
         emitter.onCompletion(remove);
         emitter.onTimeout(remove);
@@ -120,10 +183,15 @@ public class NotificationStreamController {
         }
     }
 
+    /**
+     * Un fallo con un suscriptor no debe cortar el reparto al resto ni subir a quien emite (el listener de
+     * Kafka reintentaría y acabaría en la DLT por un fallo de notificación). Un emitter ya completado, por
+     * ejemplo el que expulsa {@link #register} desde otro hilo, lanza {@link IllegalStateException}.
+     */
     private void send(Subscriber sub, String eventName, Object payload) {
         try {
             sub.emitter().send(SseEmitter.event().name(eventName).data(payload));
-        } catch (IOException e) {
+        } catch (IOException | IllegalStateException e) {
             subscribers.remove(sub);
         }
     }

@@ -2,10 +2,18 @@
 CLAUDE.local.md
 .claude/settings.local.json
 
-# Secretos
+# Secretos: variables de entorno y certificados/claves (Aiven entrega ca.pem, service.cert y service.key)
 .env
+.env.*
+!.env.example
 *.jks
 *.p12
+*.pem
+*.key
+*.crt
+*.cert
+*.pfx
+*.keystore
 secrets/
 
 # Backend

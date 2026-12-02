@@ -155,10 +155,13 @@ export class AlertsPage {
         },
         error: (err: unknown) => {
           this.saving.set(false);
-          // 401/403/5xx/red: los gestiona el interceptor. 400: aquí.
+          // 401/403/5xx/red: los gestiona el interceptor. 400 y 409: aquí.
           if (err instanceof HttpErrorResponse && err.status === 400) {
             this.formError.set(applyServerErrors(this.form, err));
             this.form.markAllAsTouched();
+          } else if (err instanceof HttpErrorResponse && err.status === 409) {
+            // Máximo de alertas por usuario: el servidor explica que hay que borrar alguna.
+            this.formError.set(problemDetail(err) ?? 'Has alcanzado el máximo de alertas.');
           }
         },
       });

@@ -16,12 +16,15 @@ export const SSE_FETCH = new InjectionToken<typeof fetch>('SSE_FETCH', {
   factory: () => (input, init) => globalThis.fetch(input, init),
 });
 
-export type StreamStatus = 'closed' | 'connecting' | 'open' | 'reconnecting';
+/** `replaced`: el servidor lo cerró porque el usuario abrió otro stream (otra pestaña); no se reconecta solo. */
+export type StreamStatus = 'closed' | 'connecting' | 'open' | 'reconnecting' | 'replaced';
 
-type Outcome = 'ended' | 'failed' | 'unauthorized' | 'aborted';
+type Outcome = 'ended' | 'failed' | 'unauthorized' | 'aborted' | 'replaced';
 
 const STREAM_URL = `${API_URL}/notifications/stream`;
 const EVENT_TYPES: readonly StreamEventType[] = ['alert.triggered', 'settlement'];
+/** El servidor lo manda antes de cerrar el stream cuando este usuario ya tiene el máximo abierto en otras pestañas. */
+const REPLACED_EVENT = 'replaced';
 
 const BASE_DELAY_MS = 1_000;
 const MAX_DELAY_MS = 30_000;
@@ -59,15 +62,23 @@ export class NotificationStreamService {
   /** Cada connect() abre una generación nueva; los bucles de generaciones anteriores terminan solos. */
   private generation = 0;
   private failures = 0;
+  /** Se activa al recibir `replaced` y lo consulta `openOnce` cuando el servidor cierra el stream. */
+  private replaced = false;
   private abort: AbortController | null = null;
   private cancelSleep: (() => void) | null = null;
 
-  /** Abre el stream y lo mantiene abierto hasta `disconnect()`. Es idempotente. */
+  /**
+   * Abre el stream y lo mantiene abierto hasta `disconnect()`. Es idempotente. Tras `replaced` también es
+   * lo que hace «Reconectar aquí»: abrir este stream cierra, a su vez, el más antiguo de otra pestaña.
+   */
   connect(): void {
     if (this.running) return;
+    // Tras `replaced` se pudo perder algún aviso: la apertura siguiente cuenta como reconexión y las
+    // pantallas recargan. Tras un disconnect() (cierre de sesión), en cambio, empieza de cero.
+    const resumingAfterReplaced = this.status() === 'replaced';
     this.running = true;
     this.failures = 0;
-    this.hasBeenOpen = false;
+    if (!resumingAfterReplaced) this.hasBeenOpen = false;
     void this.run(++this.generation);
   }
 
@@ -97,6 +108,12 @@ export class NotificationStreamService {
         this.auth.expireSession();
         return;
       }
+      if (outcome === 'replaced') {
+        // No se reconecta: otra pestaña tiene ahora el stream. Es el usuario quien decide recuperarlo.
+        this.running = false;
+        this.status.set('replaced');
+        return;
+      }
       this.status.set('reconnecting');
       await this.sleep(outcome === 'ended' ? RECONNECT_AFTER_END_MS : this.nextBackoff());
     }
@@ -112,6 +129,7 @@ export class NotificationStreamService {
 
     const controller = new AbortController();
     this.abort = controller;
+    this.replaced = false;
     let silent = false;
     let watchdog: ReturnType<typeof setTimeout> | undefined;
     const armWatchdog = () => {
@@ -139,6 +157,7 @@ export class NotificationStreamService {
       await this.read(response.body, armWatchdog);
 
       if (!this.running) return 'aborted';
+      if (this.replaced) return 'replaced';
       if (Date.now() - openedAt < MIN_HEALTHY_MS) return this.failed();
       this.failures = 0;
       return 'ended';
@@ -170,6 +189,10 @@ export class NotificationStreamService {
   }
 
   private dispatch(message: SseMessage): void {
+    if (message.event === REPLACED_EVENT) {
+      this.replaced = true;
+      return;
+    }
     const type = EVENT_TYPES.find((t) => t === message.event);
     if (!type) return;
 
