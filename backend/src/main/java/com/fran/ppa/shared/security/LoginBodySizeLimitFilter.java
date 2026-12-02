@@ -13,6 +13,8 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
@@ -26,9 +28,17 @@ class LoginBodySizeLimitFilter extends OncePerRequestFilter {
     static final int MAX_BODY_BYTES = 4 * 1024;
     static final String LOGIN_PATH = "/api/v1/auth/login";
 
+    /**
+     * Mismo tipo de matcher que usa SecurityConfig: compara la ruta decodificada. Con {@code getRequestURI()}
+     * (sin decodificar) {@code /api/v1/auth/%6cogin} no coincidía con el filtro pero MVC la enrutaba al login,
+     * y un cuerpo grande se saltaba el tope.
+     */
+    private static final RequestMatcher LOGIN = PathPatternRequestMatcher.withDefaults()
+            .matcher(HttpMethod.POST, LOGIN_PATH);
+
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !HttpMethod.POST.matches(request.getMethod()) || !LOGIN_PATH.equals(request.getRequestURI());
+        return !LOGIN.matches(request);
     }
 
     @Override

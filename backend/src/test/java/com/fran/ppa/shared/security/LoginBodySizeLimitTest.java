@@ -145,6 +145,53 @@ class LoginBodySizeLimitTest {
     }
 
     @Test
+    void laRutaConLetrasCodificadasTambienTieneElTope() throws Exception {
+        for (var ruta : new String[] {"/api/v1/auth/%6cogin", "/api/v1/auth/log%69n", "/api/v1/auth/%6C%6F%67%69%6E"}) {
+            mvc.perform(post(java.net.URI.create(ruta)).contentType(MediaType.APPLICATION_JSON)
+                            .content(loginDe(MAX + 1, "admin")))
+                    .andExpect(status().isContentTooLarge());
+        }
+    }
+
+    @Test
+    void laRutaCodificadaSigueFuncionandoComoLoginConUnCuerpoNormal() throws Exception {
+        mvc.perform(post(java.net.URI.create("/api/v1/auth/%6cogin")).contentType(MediaType.APPLICATION_JSON)
+                        .content(loginDe(200, "admin")))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void elFiltroComparaLaRutaDecodificadaYNoLaUriCruda() throws Exception {
+        for (var ruta : new String[] {"/api/v1/auth/%6cogin", "/api/v1/auth/log%69n"}) {
+            var request = new MockHttpServletRequest("POST", ruta);
+            request.setRequestURI(ruta);
+            request.setContent(loginDe(MAX + 1, "admin"));
+            var response = new MockHttpServletResponse();
+
+            new LoginBodySizeLimitFilter().doFilter(request, response, new MockFilterChain());
+
+            assertThat(response.getStatus()).as(ruta).isEqualTo(413);
+        }
+    }
+
+    @Test
+    void otrasRutasYMetodosNoSeFiltranAunqueSeParezcan() throws Exception {
+        for (var caso : new String[][] {{"GET", "/api/v1/auth/login"}, {"POST", "/api/v1/auth/loginx"},
+                {"POST", "/api/v1/auth/%6cogin/extra"}, {"POST", "/api/v1/contracts"}}) {
+            var request = new MockHttpServletRequest(caso[0], caso[1]);
+            request.setRequestURI(caso[1]);
+            request.setContent(loginDe(MAX + 1, "admin"));
+            var response = new MockHttpServletResponse();
+            var chain = new MockFilterChain();
+
+            new LoginBodySizeLimitFilter().doFilter(request, response, chain);
+
+            assertThat(response.getStatus()).as(caso[0] + " " + caso[1]).isNotEqualTo(413);
+            assertThat(chain.getRequest()).as("llega a la cadena: " + caso[1]).isNotNull();
+        }
+    }
+
+    @Test
     void uncuerpoRechazadoPorTamanoNoCuentaComoIntentoFallido() throws Exception {
         for (int i = 0; i < 20; i++) login(loginDe(MAX + 1, "admin")).andExpect(status().isContentTooLarge());
 
