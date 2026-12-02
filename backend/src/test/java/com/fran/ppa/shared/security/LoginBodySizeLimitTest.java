@@ -114,6 +114,34 @@ class LoginBodySizeLimitTest {
                 .collect(java.util.stream.Collectors.joining())).isEqualTo(new String(cuerpo, StandardCharsets.UTF_8));
     }
 
+    /** Lo que lee un controlador que pide el lector (no el flujo) con el charset que declara la petición. */
+    private static String leidoConLector(String charset, byte[] cuerpo) throws Exception {
+        var request = new MockHttpServletRequest("POST", LoginBodySizeLimitFilter.LOGIN_PATH);
+        request.setRequestURI(LoginBodySizeLimitFilter.LOGIN_PATH);
+        if (charset != null) request.setCharacterEncoding(charset);
+        request.setContent(cuerpo);
+        var leido = new StringBuilder();
+        new LoginBodySizeLimitFilter().doFilter(request, new MockHttpServletResponse(), (req, res) -> {
+            try (var reader = req.getReader()) {
+                reader.lines().forEach(leido::append);
+            }
+        });
+        return leido.toString();
+    }
+
+    @Test
+    void elLectorUsaElCharsetDeLaPeticionYUtf8SiFaltaOEsInvalido() throws Exception {
+        var texto = "{\"username\":\"añ\"}";
+
+        assertThat(leidoConLector("ISO-8859-1", texto.getBytes(StandardCharsets.ISO_8859_1))).isEqualTo(texto);
+        assertThat(leidoConLector("UTF-8", texto.getBytes(StandardCharsets.UTF_8))).isEqualTo(texto);
+        assertThat(leidoConLector(null, texto.getBytes(StandardCharsets.UTF_8))).as("sin charset").isEqualTo(texto);
+        assertThat(leidoConLector("x-no-existe", texto.getBytes(StandardCharsets.UTF_8)))
+                .as("charset que la JVM no conoce").isEqualTo(texto);
+        assertThat(leidoConLector("nombre no valido", texto.getBytes(StandardCharsets.UTF_8)))
+                .as("nombre de charset ilegal").isEqualTo(texto);
+    }
+
     @Test
     void conUnContentLengthMayorQueElTopeNiSiquieraSeLeeElCuerpo() throws Exception {
         var request = new MockHttpServletRequest("POST", LoginBodySizeLimitFilter.LOGIN_PATH) {

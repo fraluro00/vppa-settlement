@@ -11,6 +11,8 @@ import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
@@ -83,12 +85,26 @@ class LoginBodySizeLimitFilter extends OncePerRequestFilter {
             };
         }
 
+        /**
+         * No se delega en el original: el filtro ya consumió su flujo y el contenedor no permite pedir el
+         * lector después de haber pedido el flujo.
+         */
         @Override
         public BufferedReader getReader() {
-            var charset = getCharacterEncoding() != null
-                    ? java.nio.charset.Charset.forName(getCharacterEncoding())
-                    : java.nio.charset.StandardCharsets.UTF_8;
-            return new BufferedReader(new InputStreamReader(getInputStream(), charset));
+            return new BufferedReader(new InputStreamReader(getInputStream(), requestCharset()));
+        }
+
+        /** El charset de la petición; UTF-8 si falta o si su nombre no es válido, en vez de fallar. */
+        private Charset requestCharset() {
+            var name = getCharacterEncoding();
+            if (name != null) {
+                try {
+                    return Charset.forName(name);
+                } catch (IllegalArgumentException e) {
+                    // IllegalCharsetNameException y UnsupportedCharsetException: se usa el de por defecto.
+                }
+            }
+            return StandardCharsets.UTF_8;
         }
 
         @Override public int getContentLength() { return body.length; }
