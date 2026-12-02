@@ -2,6 +2,7 @@ package com.fran.ppa.shared.security;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -48,6 +49,18 @@ class SwaggerEnabledTest {
         }
 
         @Test
+        void laEspecificacionEnYamlTambienEsPublica() throws Exception {
+            mvc.perform(get("/v3/api-docs.yaml"))
+                    .andExpect(status().isOk())
+                    .andExpect(content().string(containsString("/api/v1/auth/login")));
+        }
+
+        @Test
+        void laEspecificacionPorGrupoSigueSiendoPublica() throws Exception {
+            mvc.perform(get("/v3/api-docs/swagger-config")).andExpect(status().isOk());
+        }
+
+        @Test
         void laInterfazDeSwaggerEsPublicaSinToken() throws Exception {
             mvc.perform(get("/swagger-ui/index.html"))
                     .andExpect(status().isOk())
@@ -72,6 +85,11 @@ class SwaggerEnabledTest {
         @Test
         void laEspecificacionDevuelve404() throws Exception {
             mvc.perform(get("/v3/api-docs")).andExpect(status().isNotFound());
+        }
+
+        @Test
+        void laEspecificacionEnYamlDevuelve404() throws Exception {
+            mvc.perform(get("/v3/api-docs.yaml")).andExpect(status().isNotFound());
         }
 
         @Test
