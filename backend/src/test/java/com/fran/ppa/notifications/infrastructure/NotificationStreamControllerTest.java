@@ -1,6 +1,7 @@
 package com.fran.ppa.notifications.infrastructure;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
@@ -359,5 +360,88 @@ class NotificationStreamControllerTest {
         for (int i = 0; i < 5; i++) controller.stream(auth);
 
         assertThat(streamsDe(controller, "alice")).isEqualTo(3);
+    }
+
+    // ── Un suscriptor que falla no corta el reparto ───────────────────────────────────────────────
+
+    @Test
+    void unEmitterCompletadoDuranteElBroadcastPorRolNoCortaElRestoNiLanza() throws IOException {
+        var controller = new NotificationStreamController();
+        var antes = mock(SseEmitter.class);
+        var completado = mock(SseEmitter.class);
+        var despues = mock(SseEmitter.class);
+        doThrow(new IllegalStateException("ResponseBodyEmitter has already completed"))
+                .when(completado).send(any(SseEmitter.SseEventBuilder.class));
+        controller.register("a", Set.of("ROLE_ADMIN"), antes);
+        controller.register("b", Set.of("ROLE_ADMIN"), completado);
+        controller.register("c", Set.of("ROLE_ADMIN"), despues);
+
+        assertThatCode(() -> controller.broadcastToRole("settlement", "liquidacion", "ROLE_ADMIN"))
+                .doesNotThrowAnyException();
+
+        verify(antes).send(any(SseEmitter.SseEventBuilder.class));
+        verify(despues).send(any(SseEmitter.SseEventBuilder.class)); // el que va detrás del fallo también lo recibe
+        assertThat(controller.subscribers).noneMatch(s -> s.emitter() == completado);
+    }
+
+    @Test
+    void unEmitterCompletadoDuranteElBroadcastAlPropietarioNoCortaElRestoNiLanza() throws IOException {
+        var controller = new NotificationStreamController();
+        var completado = mock(SseEmitter.class);
+        var vigente = mock(SseEmitter.class);
+        doThrow(new IllegalStateException("completado")).when(completado).send(any(SseEmitter.SseEventBuilder.class));
+        controller.register("alice", Set.of("ROLE_VIEWER"), completado);
+        controller.register("alice", Set.of("ROLE_VIEWER"), vigente);
+
+        assertThatCode(() -> controller.broadcast("alert.triggered", "precio alto", "alice"))
+                .doesNotThrowAnyException();
+
+        verify(vigente).send(any(SseEmitter.SseEventBuilder.class));
+        assertThat(controller.subscribers).noneMatch(s -> s.emitter() == completado);
+    }
+
+    @Test
+    void unEmitterRealCompletadoSeRetiraSinLanzar() {
+        var controller = new NotificationStreamController();
+        var real = new SseEmitter(60_000L);
+        real.complete(); // send sobre un emitter completado lanza IllegalStateException
+        controller.register("alice", Set.of("ROLE_VIEWER"), real);
+
+        assertThatCode(() -> controller.broadcast("alert.triggered", "x", "alice")).doesNotThrowAnyException();
+
+        assertThat(controller.subscribers).isEmpty();
+    }
+
+    @Test
+    void unaExpulsionConcurrenteConUnBroadcastNoHaceFallarElReparto() throws Exception {
+        var controller = new NotificationStreamController();
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            var salida = new java.util.concurrent.CountDownLatch(1);
+            var errores = new java.util.concurrent.CopyOnWriteArrayList<Throwable>();
+            var tareas = new java.util.ArrayList<java.util.concurrent.Future<?>>();
+            tareas.add(pool.submit(() -> {
+                salida.await();
+                for (int i = 0; i < 300; i++) controller.register("alice", Set.of("ROLE_ADMIN"), new SseEmitter(60_000L));
+                return null;
+            }));
+            tareas.add(pool.submit(() -> {
+                salida.await();
+                for (int i = 0; i < 300; i++) {
+                    try {
+                        controller.broadcastToRole("settlement", "liquidacion", "ROLE_ADMIN");
+                    } catch (Throwable t) {
+                        errores.add(t);
+                    }
+                }
+                return null;
+            }));
+            salida.countDown();
+            for (var t : tareas) t.get();
+
+            assertThat(errores).isEmpty();
+        } finally {
+            pool.shutdownNow();
+        }
     }
 }

@@ -150,10 +150,15 @@ public class NotificationStreamController {
         }
     }
 
+    /**
+     * Un fallo con un suscriptor no debe cortar el reparto al resto ni subir a quien emite (el listener de
+     * Kafka reintentaría y acabaría en la DLT por un fallo de notificación). Un emitter ya completado, por
+     * ejemplo el que expulsa {@link #register} desde otro hilo, lanza {@link IllegalStateException}.
+     */
     private void send(Subscriber sub, String eventName, Object payload) {
         try {
             sub.emitter().send(SseEmitter.event().name(eventName).data(payload));
-        } catch (IOException e) {
+        } catch (IOException | IllegalStateException e) {
             subscribers.remove(sub);
         }
     }
