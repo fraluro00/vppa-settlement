@@ -10,6 +10,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -56,6 +58,8 @@ public class SecurityConfig {
     static final String SWAGGER_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
             + "img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; "
             + "frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+
+    private static final Logger log = LoggerFactory.getLogger(SecurityConfig.class);
 
     private static final ObjectMapper PROBLEM_DETAIL_MAPPER = new ObjectMapper()
             .registerModule(new JavaTimeModule())
@@ -116,9 +120,29 @@ public class SecurityConfig {
         return jwtConv;
     }
 
+    /** HS256 pide una clave de al menos 256 bits: con menos, el login fallaría con un 500 en vez de no arrancar. */
+    static final int JWT_SECRET_MIN_BYTES = 32;
+
+    /** El valor por defecto de application.yml, público en el repositorio: solo vale para desarrollo. */
+    static final String DEV_JWT_SECRET = "dev-secret-dev-secret-dev-secret-32b";
+
     @Bean
     SecretKey jwtKey(@Value("${app.security.jwt-secret}") String secret) {
-        return new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
+        return jwtKeyFrom(secret);
+    }
+
+    static SecretKey jwtKeyFrom(String secret) {
+        byte[] bytes = secret.getBytes(StandardCharsets.UTF_8);
+        if (bytes.length < JWT_SECRET_MIN_BYTES) {
+            throw new IllegalStateException("app.security.jwt-secret (JWT_SECRET) debe tener al menos "
+                    + JWT_SECRET_MIN_BYTES + " bytes y tiene " + bytes.length
+                    + ". Genera uno con: openssl rand -base64 48");
+        }
+        if (DEV_JWT_SECRET.equals(secret)) {
+            log.warn("Se está usando el secreto JWT de desarrollo, que es público: cualquiera podría firmar "
+                    + "un token de ADMIN. Define JWT_SECRET en cualquier entorno que no sea local.");
+        }
+        return new SecretKeySpec(bytes, "HmacSHA256");
     }
 
     @Bean
