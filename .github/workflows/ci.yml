@@ -34,3 +34,21 @@ jobs:
       - run: npm ci
       - run: npm test -- --watch=false
       - run: npm run build
+      # Falla con vulnerabilidades altas o críticas (incluidas las de desarrollo: son la cadena de build).
+      - run: npm audit --audit-level=high
+
+  # Hasta que T23 añada el job de Playwright: comprueba que el lockfile de e2e es reproducible y sin vulnerabilidades altas.
+  e2e-dependencies:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: e2e
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+      - run: npm ci
+      - run: npm audit --audit-level=high

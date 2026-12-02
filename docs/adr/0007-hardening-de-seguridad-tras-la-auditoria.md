@@ -48,3 +48,10 @@ El security-auditor de T9 dejó hallazgos de nivel medio y bajo que no bloqueaba
 - `/swagger-ui/**` y `/v3/api-docs/**` son públicos (`permitAll`), también en el perfil `demo`. Es una decisión deliberada: la especificación describe una API que no esconde nada por no publicarla (la seguridad está en la autenticación, no en el desconocimiento), y para el evaluador de la prueba técnica poder explorarla y probarla con el botón «Authorize» tiene más valor que el riesgo, que es bajo: no hay datos reales ni secretos en la demo, y la especificación no contiene ningún valor sensible.
 - Se puede apagar sin cambiar código: `SWAGGER_ENABLED=false` desactiva la interfaz y la especificación (devuelven 404). Por defecto está activo, porque es lo que se quiere en local y en la demo; un despliegue con datos reales debería ponerlo a `false`.
 - La interfaz lleva su propia CSP (ver arriba) y, como el resto de la API, no admite ser enmarcada.
+
+### Revisión de dependencias
+
+- **Dependabot** (`.github/dependabot.yml`) en lugar de OWASP dependency-check: no hay que mantener una base de datos de CVE ni un job lento, y propone la actualización además de avisar. Semanal, con `open-pull-requests-limit: 3` por ecosistema (Maven en `/backend`, npm en `/frontend` y `/e2e`, y GitHub Actions) para no saturar el tablero.
+- **BOM:** casi todo el backend lo gestiona la BOM de Spring Boot, que se actualiza con Boot. La única versión fijada fuera de ella es `springdoc` (3.0.0 al escribir esto; Dependabot propondrá la nueva).
+- **`npm audit --audit-level=high`** en la CI, en `frontend` y en `e2e` (en `frontend` incluye las dependencias de desarrollo, que son la cadena de build). Hoy da 0 vulnerabilidades en ambos. En `e2e` hay un job propio, `e2e-dependencies`, que también ejecuta `npm ci` para comprobar que el lockfile es reproducible; T23 añadirá el job de Playwright.
+
