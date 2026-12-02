@@ -352,4 +352,65 @@ class LoginRateLimiterTest {
 
         assertThat(avisosDeBloqueo()).isZero();
     }
+
+    // ── El log de bloqueos con su registro lleno ─────────────────────────────────────────────────
+
+    /** Un fallo basta para bloquear y el registro de bloqueos admite 3 entradas. */
+    private LoginRateLimiter conRegistroDeTres() {
+        return new LoginRateLimiter(clock, Duration.ofMinutes(1), 1, 1, Duration.ofHours(24), 3);
+    }
+
+    private static void rechazar(LoginRateLimiter limitador, String ip, String usuario) {
+        assertThatThrownBy(() -> limitador.acquire(ip, usuario)).isInstanceOf(TooManyRequestsException.class);
+    }
+
+    @Test
+    void conElRegistroLlenoNoSeEscribeUnAvisoPorPeticionSinoUnoSoloDeTablaLlena() {
+        var limitador = conRegistroDeTres();
+        limitador.acquire("ip-1", "u-1");
+        rechazar(limitador, "ip-1", "u-1"); // bloquea la IP y el usuario: 2 entradas, 2 avisos
+        limitador.acquire("ip-2", "u-2");
+        rechazar(limitador, "ip-2", "u-2"); // la IP entra (3 de 3, 1 aviso); el usuario ya no cabe: aviso de tabla llena
+        assertThat(avisosDeBloqueo()).isEqualTo(4);
+
+        limitador.acquire("ip-3", "u-3");
+        for (int i = 0; i < 50; i++) rechazar(limitador, "ip-3", "u-3"); // sin sitio: no se escribe nada más
+
+        assertThat(avisosDeBloqueo()).isEqualTo(4);
+        assertThat(logs.list.get(3).getFormattedMessage()).contains("registro de bloqueos").contains("lleno");
+    }
+
+    @Test
+    void cuandoCaducanLasEntradasVuelveAHaberSitioYSeRegistraDeNuevo() {
+        var limitador = conRegistroDeTres();
+        limitador.acquire("ip-1", "u-1");
+        rechazar(limitador, "ip-1", "u-1");
+        limitador.acquire("ip-2", "u-2");
+        rechazar(limitador, "ip-2", "u-2");
+        assertThat(avisosDeBloqueo()).isEqualTo(4);
+
+        clock.advance(Duration.ofMinutes(2)); // caducan los bloqueos y los fallos
+        limitador.acquire("ip-4", "u-4");
+        rechazar(limitador, "ip-4", "u-4");
+
+        assertThat(avisosDeBloqueo()).isEqualTo(6); // IP y usuario, registrados con normalidad
+    }
+
+    @Test
+    void elAvisoDeTablaLlenaSeRepiteSiSeVuelveALlenarDespuesDeHaberHechoSitio() {
+        var limitador = conRegistroDeTres();
+        limitador.acquire("ip-1", "u-1");
+        rechazar(limitador, "ip-1", "u-1");
+        limitador.acquire("ip-2", "u-2");
+        rechazar(limitador, "ip-2", "u-2");
+        clock.advance(Duration.ofMinutes(2));
+        limitador.acquire("ip-4", "u-4");
+        rechazar(limitador, "ip-4", "u-4"); // 2 entradas
+        limitador.acquire("ip-5", "u-5");
+        rechazar(limitador, "ip-5", "u-5"); // otra IP (3 de 3) y la tabla se llena otra vez
+
+        assertThat(logs.list.stream().filter(e -> e.getFormattedMessage().contains("registro de bloqueos")).count())
+                .isEqualTo(2);
+    }
 }
+

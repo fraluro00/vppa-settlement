@@ -42,6 +42,8 @@ public class LoginRateLimiter {
     private final Map<String, Deque<Instant>> failuresByUsername = new HashMap<>();
     /** Hasta cuándo dura el bloqueo ya registrado en el log de cada IP o usuario, para registrarlo una sola vez. */
     private final Map<String, Instant> blockLoggedUntil = new HashMap<>();
+    /** Ya se avisó de que ese registro está lleno (un solo aviso hasta que vuelva a haber sitio). */
+    private boolean blockLogFullWarned;
     /** Último login correcto de cada par «ip|usuario». */
     private final Map<String, Instant> lastSuccessByPair = new HashMap<>();
 
@@ -81,7 +83,18 @@ public class LoginRateLimiter {
         var until = blockLoggedUntil.get(key);
         if (until != null && until.isAfter(now)) return;
         if (blockLoggedUntil.size() >= maxTrackedKeys) blockLoggedUntil.values().removeIf(t -> !t.isAfter(now));
-        if (blockLoggedUntil.size() < maxTrackedKeys) blockLoggedUntil.put(key, now.plus(wait));
+        if (blockLoggedUntil.size() >= maxTrackedKeys) {
+            // Sin sitio no se sabe si este bloqueo ya se registró: no se escribe nada, o el log crecería con cada
+            // petición justo durante un ataque grande. Un único aviso dice que se ha dejado de registrar.
+            if (!blockLogFullWarned) {
+                blockLogFullWarned = true;
+                log.warn("El registro de bloqueos del login está lleno ({} entradas): no se registrarán más "
+                        + "hasta que caduquen los actuales", maxTrackedKeys);
+            }
+            return;
+        }
+        blockLogFullWarned = false;
+        blockLoggedUntil.put(key, now.plus(wait));
         log.warn("Login bloqueado por exceso de intentos fallidos para {} durante {} s", who, wait.toSeconds());
     }
 
@@ -114,6 +127,7 @@ public class LoginRateLimiter {
         failuresByUsername.clear();
         lastSuccessByPair.clear();
         blockLoggedUntil.clear();
+        blockLogFullWarned = false;
     }
 
     /** Solo para tests: cuántos pares (IP, usuario) conocidos hay en memoria. */
