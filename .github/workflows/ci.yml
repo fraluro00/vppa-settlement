@@ -4,6 +4,10 @@ on:
   push:
   pull_request:
 
+# El GITHUB_TOKEN solo puede leer el código; ningún job necesita más.
+permissions:
+  contents: read
+
 jobs:
   backend:
     runs-on: ubuntu-latest
