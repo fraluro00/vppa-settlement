@@ -26,6 +26,12 @@ public class NotificationStreamController {
     /** Streams abiertos a la vez por usuario: al abrir otro se cierra el más antiguo (varias pestañas sí, miles no). */
     static final int MAX_STREAMS_PER_USER = 3;
 
+    /**
+     * Evento que se manda al stream expulsado justo antes de cerrarlo. El cliente que lo recibe no debe
+     * reconectar solo: si lo hiciera, con más de 3 pestañas se turnarían indefinidamente.
+     */
+    static final String REPLACED_EVENT = "replaced";
+
     record Subscriber(String username, Set<String> authorities, SseEmitter emitter) {}
 
     final CopyOnWriteArrayList<Subscriber> subscribers = new CopyOnWriteArrayList<>();
@@ -96,6 +102,11 @@ public class NotificationStreamController {
             subscribers.removeAll(evicted);
         }
         for (var old : evicted) {
+            try {
+                old.emitter().send(SseEmitter.event().name(REPLACED_EVENT).data("{}"));
+            } catch (IOException | RuntimeException e) {
+                // Si no se le puede avisar, se cierra igual: reconectará con backoff, que es lo mejor posible.
+            }
             try {
                 old.emitter().complete();
             } catch (RuntimeException e) {

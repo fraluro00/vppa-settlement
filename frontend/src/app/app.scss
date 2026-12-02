@@ -66,6 +66,33 @@
   &[data-status='open'] .live-dot {
     background: var(--color-primary-on-dark);
   }
+
+  /* Pausado a propósito, no es un fallo: punto neutro en vez de ámbar. */
+  &[data-status='replaced'] .live-dot {
+    background: var(--color-on-header-dim);
+  }
+}
+
+.live-reconnect {
+  font-size: var(--text-xs);
+  color: var(--color-on-header);
+  background: none;
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  border-radius: var(--radius-sm);
+  padding: 2px var(--space-2);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color var(--transition-fast);
+
+  &:hover {
+    border-color: var(--color-on-header);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-on-header);
+    outline-offset: 2px;
+    box-shadow: none;
+  }
 }
 
 .live-dot {

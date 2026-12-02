@@ -21,6 +21,16 @@
           <span class="live-text">{{ label }}</span>
         }
       </span>
+      @if (stream.status() === 'replaced') {
+        <button
+          class="live-reconnect"
+          type="button"
+          (click)="reconnectHere()"
+          data-testid="btn-live-reconnect"
+        >
+          Reconectar aquí
+        </button>
+      }
       <span data-testid="user-name">{{ auth.username() }}</span>
       <span class="role-badge" [class.role-badge--admin]="auth.isAdmin()" data-testid="user-role">{{
         auth.role()

@@ -267,5 +267,5 @@ Decisiones tomadas tras leer el informe. Lo corregido en T10 está en commits pe
 ### Notas
 
 - La sección 2 y las anteriores se conservan tal como las entregó el auditor; el estado actual de cada hallazgo es el de esta sección.
-- Coste conocido de B-4: con más de 3 pestañas del mismo usuario, la que se cierra reconecta y cierra a otra. Si molesta, se puede avisar al cliente de que lo han sustituido.
+- Coste de B-4, resuelto después: con más de 3 pestañas del mismo usuario, la cerrada reconectaba y cerraba a otra, y se turnaban. Ahora el servidor avisa con un evento `replaced`; el cliente no reconecta y muestra «Abierto en otra pestaña» con un botón «Reconectar aquí». Hay tests de cliente con 4 y con 10 pestañas simuladas (sin reconexiones en bucle) y un e2e con 4 pestañas reales.
 

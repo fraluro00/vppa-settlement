@@ -230,6 +230,51 @@ class NotificationStreamControllerTest {
     }
 
     @Test
+    void elStreamExpulsadoRecibeElEventoReplacedAntesDeCerrarse() throws IOException {
+        var controller = new NotificationStreamController();
+        var emitters = new java.util.ArrayList<SseEmitter>();
+        for (int i = 0; i < 4; i++) {
+            var emitter = mock(SseEmitter.class);
+            emitters.add(emitter);
+            controller.register("alice", Set.of("ROLE_VIEWER"), emitter);
+        }
+
+        var primero = emitters.get(0);
+        var orden = org.mockito.Mockito.inOrder(primero);
+        var evento = ArgumentCaptor.forClass(SseEmitter.SseEventBuilder.class);
+        orden.verify(primero).send(evento.capture());
+        orden.verify(primero).complete();
+        var texto = evento.getValue().build().stream()
+                .map(d -> String.valueOf(d.getData())).collect(Collectors.joining());
+        assertThat(texto).contains("event:" + NotificationStreamController.REPLACED_EVENT);
+    }
+
+    @Test
+    void losStreamsQueSeQuedanNoRecibenElEventoReplaced() throws IOException {
+        var controller = new NotificationStreamController();
+        var emitters = new java.util.ArrayList<SseEmitter>();
+        for (int i = 0; i < 4; i++) {
+            var emitter = mock(SseEmitter.class);
+            emitters.add(emitter);
+            controller.register("alice", Set.of("ROLE_VIEWER"), emitter);
+        }
+
+        for (int i = 1; i < 4; i++) verify(emitters.get(i), never()).send(any(SseEmitter.SseEventBuilder.class));
+    }
+
+    @Test
+    void siNoSePuedeAvisarAlExpulsadoSeCierraIgualYSeAbreElNuevo() throws IOException {
+        var controller = new NotificationStreamController();
+        var roto = mock(SseEmitter.class);
+        doThrow(new IOException("connection reset")).when(roto).send(any(SseEmitter.SseEventBuilder.class));
+        controller.register("alice", Set.of("ROLE_VIEWER"), roto);
+        for (int i = 0; i < 3; i++) controller.register("alice", Set.of("ROLE_VIEWER"), mock(SseEmitter.class));
+
+        verify(roto).complete();
+        assertThat(streamsDe(controller, "alice")).isEqualTo(3);
+    }
+
+    @Test
     void hastaTresStreamsPorUsuarioNoSeCierraNinguno() {
         var controller = new NotificationStreamController();
         var emitters = new java.util.ArrayList<SseEmitter>();
@@ -267,8 +312,9 @@ class NotificationStreamControllerTest {
 
         controller.broadcast("alert.triggered", "precio alto", "alice");
 
-        verify(emitters.get(0), never()).send(any(SseEmitter.SseEventBuilder.class));
-        for (int i = 1; i < 4; i++) verify(emitters.get(i)).send(any(SseEmitter.SseEventBuilder.class));
+        // El expulsado solo recibió el «replaced» de su expulsión (uno), no el aviso; los vigentes, solo el aviso.
+        verify(emitters.get(0), times(1)).send(any(SseEmitter.SseEventBuilder.class));
+        for (int i = 1; i < 4; i++) verify(emitters.get(i), times(1)).send(any(SseEmitter.SseEventBuilder.class));
     }
 
     @Test
