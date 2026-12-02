@@ -23,6 +23,9 @@ public class NotificationStreamController {
 
     static final long SSE_TIMEOUT_MS = 5 * 60_000L;
 
+    /** Streams abiertos a la vez por usuario: al abrir otro se cierra el más antiguo (varias pestañas sí, miles no). */
+    static final int MAX_STREAMS_PER_USER = 3;
+
     record Subscriber(String username, Set<String> authorities, SseEmitter emitter) {}
 
     final CopyOnWriteArrayList<Subscriber> subscribers = new CopyOnWriteArrayList<>();
@@ -82,7 +85,23 @@ public class NotificationStreamController {
 
     void register(String username, Set<String> authorities, SseEmitter emitter) {
         var sub = new Subscriber(username, authorities, emitter);
-        subscribers.add(sub);
+        var evicted = new java.util.ArrayList<Subscriber>();
+        // Alta y expulsión juntas: dos altas simultáneas del mismo usuario no deben pasarse del tope.
+        synchronized (subscribers) {
+            subscribers.add(sub);
+            var mine = subscribers.stream().filter(s -> s.username().equals(username)).toList();
+            for (int i = 0; i < mine.size() - MAX_STREAMS_PER_USER; i++) {
+                evicted.add(mine.get(i)); // la lista conserva el orden de alta: los primeros son los más antiguos
+            }
+            subscribers.removeAll(evicted);
+        }
+        for (var old : evicted) {
+            try {
+                old.emitter().complete();
+            } catch (RuntimeException e) {
+                // Un emitter ya roto no debe impedir abrir el nuevo.
+            }
+        }
         Runnable remove = () -> subscribers.remove(sub);
         emitter.onCompletion(remove);
         emitter.onTimeout(remove);

@@ -204,4 +204,114 @@ class NotificationStreamControllerTest {
                 .map(part -> String.valueOf(part.getData()))
                 .collect(Collectors.joining());
     }
+
+    // ── Tope de streams por usuario ───────────────────────────────────────────────────────────────
+
+    private static long streamsDe(NotificationStreamController controller, String usuario) {
+        return controller.subscribers.stream().filter(s -> s.username().equals(usuario)).count();
+    }
+
+    @Test
+    void alAbrirElCuartoStreamSeCierraElMasAntiguo() {
+        var controller = new NotificationStreamController();
+        var emitters = new java.util.ArrayList<SseEmitter>();
+        for (int i = 0; i < 4; i++) {
+            var emitter = mock(SseEmitter.class);
+            emitters.add(emitter);
+            controller.register("alice", Set.of("ROLE_VIEWER"), emitter);
+        }
+
+        verify(emitters.get(0)).complete();
+        verify(emitters.get(1), never()).complete();
+        verify(emitters.get(2), never()).complete();
+        verify(emitters.get(3), never()).complete();
+        assertThat(streamsDe(controller, "alice")).isEqualTo(3);
+        assertThat(controller.subscribers).noneMatch(s -> s.emitter() == emitters.get(0));
+    }
+
+    @Test
+    void hastaTresStreamsPorUsuarioNoSeCierraNinguno() {
+        var controller = new NotificationStreamController();
+        var emitters = new java.util.ArrayList<SseEmitter>();
+        for (int i = 0; i < 3; i++) {
+            var emitter = mock(SseEmitter.class);
+            emitters.add(emitter);
+            controller.register("alice", Set.of("ROLE_VIEWER"), emitter);
+        }
+
+        emitters.forEach(e -> verify(e, never()).complete());
+        assertThat(streamsDe(controller, "alice")).isEqualTo(3);
+    }
+
+    @Test
+    void elTopeEsPorUsuarioYNoAfectaALosStreamsDeOtros() {
+        var controller = new NotificationStreamController();
+        var bob = mock(SseEmitter.class);
+        controller.register("bob", Set.of("ROLE_VIEWER"), bob);
+        for (int i = 0; i < 10; i++) controller.register("alice", Set.of("ROLE_VIEWER"), mock(SseEmitter.class));
+
+        verify(bob, never()).complete();
+        assertThat(streamsDe(controller, "bob")).isEqualTo(1);
+        assertThat(streamsDe(controller, "alice")).isEqualTo(3);
+    }
+
+    @Test
+    void elStreamExpulsadoNoRecibeMasAvisosPeroLosVigentesSi() throws IOException {
+        var controller = new NotificationStreamController();
+        var emitters = new java.util.ArrayList<SseEmitter>();
+        for (int i = 0; i < 4; i++) {
+            var emitter = mock(SseEmitter.class);
+            emitters.add(emitter);
+            controller.register("alice", Set.of("ROLE_VIEWER"), emitter);
+        }
+
+        controller.broadcast("alert.triggered", "precio alto", "alice");
+
+        verify(emitters.get(0), never()).send(any(SseEmitter.SseEventBuilder.class));
+        for (int i = 1; i < 4; i++) verify(emitters.get(i)).send(any(SseEmitter.SseEventBuilder.class));
+    }
+
+    @Test
+    void unEmitterQueFallaAlCerrarseNoImpideAbrirElNuevo() {
+        var controller = new NotificationStreamController();
+        var roto = mock(SseEmitter.class);
+        doThrow(new IllegalStateException("ya completado")).when(roto).complete();
+        controller.register("alice", Set.of("ROLE_VIEWER"), roto);
+        for (int i = 0; i < 3; i++) controller.register("alice", Set.of("ROLE_VIEWER"), mock(SseEmitter.class));
+
+        assertThat(streamsDe(controller, "alice")).isEqualTo(3);
+    }
+
+    @Test
+    void conAltasSimultaneasDelMismoUsuarioNuncaSePasaDelTope() throws Exception {
+        var controller = new NotificationStreamController();
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(16);
+        try {
+            var salida = new java.util.concurrent.CountDownLatch(1);
+            var tareas = new java.util.ArrayList<java.util.concurrent.Future<?>>();
+            for (int i = 0; i < 100; i++) {
+                tareas.add(pool.submit(() -> {
+                    salida.await();
+                    controller.register("alice", Set.of("ROLE_VIEWER"), mock(SseEmitter.class));
+                    return null;
+                }));
+            }
+            salida.countDown();
+            for (var t : tareas) t.get();
+        } finally {
+            pool.shutdownNow();
+        }
+
+        assertThat(streamsDe(controller, "alice")).isEqualTo(3);
+    }
+
+    @Test
+    void elEndpointRespetaElTopeAlAbrirStreamsReales() {
+        var controller = new NotificationStreamController();
+        var auth = new TestingAuthenticationToken("alice", "x", "ROLE_VIEWER");
+
+        for (int i = 0; i < 5; i++) controller.stream(auth);
+
+        assertThat(streamsDe(controller, "alice")).isEqualTo(3);
+    }
 }
