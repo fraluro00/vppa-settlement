@@ -66,3 +66,17 @@ management:
     web:
       exposure:
         include: health,info
+  endpoint:
+    health:
+      # Dos sondas con dos fines (ADR 0008): liveness («el proceso funciona») no depende de nada externo y es lo que
+      # usa Render para reiniciar; readiness («puede atender») incluye la base de datos y Kafka y se consulta a mano.
+      probes:
+        enabled: true
+      group:
+        liveness:
+          include: livenessState
+        readiness:
+          include: readinessState,db,kafka
+      # Públicas solo con el estado; los componentes y sus detalles, solo con un token de ADMIN.
+      show-details: when-authorized
+      roles: ADMIN
