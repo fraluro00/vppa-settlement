@@ -24,7 +24,7 @@ cd backend && mvn -N wrapper:wrapper          # solo la primera vez: genera ./mv
 ./mvnw spring-boot:run                        # API en http://localhost:8080 · Swagger en /swagger-ui.html
 cd ../frontend && npm install && npm start    # http://localhost:4200
 ```
-**Perfil `local`.** `./mvnw spring-boot:run` y los tests lo activan solos (`pom.xml`). Con `java -jar` o desde el IDE hay que activarlo: `SPRING_PROFILES_ACTIVE=local`. Sin él (y sin las variables del perfil `demo`) la aplicación **no arranca**: así no puede levantarse en la nube con el secreto JWT público. Para probar el perfil de la nube en local: `./mvnw spring-boot:run -Dspring-boot.run.profiles=demo` con las variables de `.env.example`.
+**Perfil `local`.** `./mvnw spring-boot:run` y los tests lo activan solos (`pom.xml`). Desde el IDE hay que activarlo: `SPRING_PROFILES_ACTIVE=local` (lee `target/classes`). El jar y la imagen de Docker **no** llevan `application-local.yml` (el `pom.xml` lo excluye), así que `java -jar` con `local` ya no es una opción: en local, `spring-boot:run` o el IDE. Sin el perfil (y sin las variables del perfil `demo`) la aplicación **no arranca**: así no puede levantarse en la nube con el secreto JWT público. Para probar el perfil de la nube en local: `./mvnw spring-boot:run -Dspring-boot.run.profiles=demo` con las variables de `.env.example`.
 
 ## Tests
 ```bash

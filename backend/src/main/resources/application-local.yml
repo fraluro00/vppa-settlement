@@ -3,7 +3,8 @@
 # orígenes de localhost. Son públicos a propósito. El application.yml base no tiene ninguno: sin este perfil (o el
 # demo) la aplicación no arranca, así que no se puede levantar en la nube con el secreto público (ADR 0008).
 #   - ./mvnw spring-boot:run lo activa solo (pom.xml, spring-boot.run.profiles) y Surefire y Failsafe, también.
-#   - Con java -jar o desde el IDE: SPRING_PROFILES_ACTIVE=local.
+#   - Desde el IDE: SPRING_PROFILES_ACTIVE=local. Este fichero no va dentro del jar (pom.xml, maven-jar-plugin), así que
+#     java -jar y la imagen de Docker no pueden activarlo.
 # Cada valor se puede seguir cambiando con su variable de entorno.
 spring:
   datasource:
