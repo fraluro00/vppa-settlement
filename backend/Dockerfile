@@ -20,10 +20,12 @@ RUN java -Djarmode=tools -jar target/*.jar extract --destination /app/extracted 
 
 # ── Ejecución ────────────────────────────────────────────────────────────────
 FROM eclipse-temurin:21-jre-alpine@sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70
-# Usuario sin privilegios (uid numérico fijo): si la aplicación se viera comprometida, no sería root.
-RUN addgroup -S -g 10001 app && adduser -S -u 10001 -G app -h /app app
+# Usuario sin privilegios (uid numérico fijo): si la aplicación se viera comprometida, no sería root. Sin
+# directorio personal (-H) y con el código en /app propiedad de root: el usuario de la aplicación solo puede leerlo, de
+# modo que quien consiguiera ejecutar código no podría sustituir el jar ni las dependencias. Tomcat escribe en /tmp.
+RUN addgroup -S -g 10001 app && adduser -S -H -u 10001 -G app -h /nonexistent app
 WORKDIR /app
-COPY --from=build --chown=app:app /app/extracted ./
+COPY --from=build /app/extracted ./
 USER 10001:10001
 
 # -Xmx350m deja ~160 MB para metaspace, hilos, buffers de Kafka y el propio SO dentro de los 512 MB.

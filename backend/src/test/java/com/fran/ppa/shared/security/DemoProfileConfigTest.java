@@ -210,6 +210,8 @@ class DemoProfileConfigTest {
         var dockerfile = dockerfile();
 
         assertThat(dockerfile).contains("USER 10001:10001").doesNotContain("USER root");
+        // El código en /app es de root: el usuario de la aplicación no puede modificarlo (B-3 de la auditoría de T21).
+        assertThat(dockerfile).doesNotContain("--chown").contains("adduser -S -H");
         var froms = dockerfile.lines().filter(l -> l.startsWith("FROM ")).toList();
         assertThat(froms).hasSize(2).allMatch(l -> l.contains("@sha256:"));
     }
