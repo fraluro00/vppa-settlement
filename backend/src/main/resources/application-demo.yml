@@ -1,15 +1,46 @@
-# Perfil para la demo en la nube: Render + Aiven. Todo llega por variables de entorno.
+# Perfil para la demo en la nube: Render + Aiven (ADR 0008). Todo llega por variables de entorno y los secretos y
+# las credenciales NO tienen valor por defecto: si falta alguno, la aplicación no arranca (DemoProfileConfigTest).
+# Los únicos valores por defecto son rutas de ficheros, el puerto y los proxies de confianza, que no son secretos.
 spring:
+  datasource:
+    url: ${DB_URL}              # Aiven exige TLS: jdbc:postgresql://<host>:<puerto>/defaultdb?sslmode=require
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+    hikari:
+      # Aiven gratis admite 20 conexiones (3 reservadas) y Render puede solapar dos instancias al desplegar.
+      maximum-pool-size: 5
+      minimum-idle: 1
+  jpa:
+    hibernate:
+      ddl-auto: none            # el esquema lo crea y versiona Flyway; en desarrollo y en los tests sigue en validate
+  # Kafka con certificado de cliente (Aiven entrega ca.pem, service.cert y service.key). Se leen en PEM, sin
+  # convertirlos a JKS/PKCS12: en Render son Secret Files de texto. Con KAFKA_CA, KAFKA_CERT y KAFKA_KEY se puede
+  # pasar el contenido en su lugar, p. ej. «base64:LS0tLS1CRUdJTi…», si el fichero no fuera legible.
+  ssl:
+    bundle:
+      pem:
+        kafka:
+          truststore:
+            certificate: ${KAFKA_CA:file:/etc/secrets/ca.pem}
+          keystore:
+            certificate: ${KAFKA_CERT:file:/etc/secrets/service.cert}
+            private-key: ${KAFKA_KEY:file:/etc/secrets/service.key}
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP}
     security:
       protocol: SSL
     ssl:
-      trust-store-location: file:${KAFKA_TRUSTSTORE_PATH}
-      trust-store-password: ${KAFKA_TRUSTSTORE_PASSWORD}
-      key-store-location: file:${KAFKA_KEYSTORE_PATH}
-      key-store-password: ${KAFKA_KEYSTORE_PASSWORD}
-      key-password: ${KAFKA_KEY_PASSWORD}
+      bundle: kafka
+server:
+  port: ${PORT:8080}            # Render fija PORT (10000 por defecto) y la aplicación debe escuchar en él
+  tomcat:
+    threads:
+      max: 25                   # el plan gratuito son 0,1 CPU y 512 MB: los 200 hilos por defecto sobran
+    remoteip:
+      # Proxies de confianza para X-Forwarded-For y X-Forwarded-Proto (IP real del cliente y HSTS; M-3 de la
+      # auditoría de T10). Es el valor por defecto de Tomcat, explícito para poder cambiarlo con una variable sin
+      # reconstruir la imagen: si Render usa un rango que no está aquí, ponlo en REMOTE_IP_INTERNAL_PROXIES.
+      internal-proxies: ${REMOTE_IP_INTERNAL_PROXIES:192.168.0.0/16, 172.16.0.0/12, 169.254.0.0/16, fc00::/7, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, fe80::/10, ::1/128}
 app:
   cors:
     allowed-origins: ${CORS_ORIGINS}
