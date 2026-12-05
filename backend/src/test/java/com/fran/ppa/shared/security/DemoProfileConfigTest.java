@@ -127,6 +127,7 @@ class DemoProfileConfigTest {
         var env = entorno("demo", todasLasVariables());
 
         assertThat(env.getRequiredProperty("spring.datasource.hikari.maximum-pool-size", Integer.class)).isEqualTo(5);
+        assertThat(env.getRequiredProperty("spring.datasource.hikari.connection-timeout", Integer.class)).isEqualTo(5000);
         assertThat(env.getRequiredProperty("spring.jpa.hibernate.ddl-auto")).isEqualTo("none");
         assertThat(env.getRequiredProperty("spring.kafka.security.protocol")).isEqualTo("SSL");
         assertThat(env.getRequiredProperty("spring.kafka.ssl.bundle")).isEqualTo("kafka");

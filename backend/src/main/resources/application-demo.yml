@@ -14,6 +14,8 @@ spring:
       # Aiven gratis admite 20 conexiones (3 reservadas) y Render puede solapar dos instancias al desplegar.
       maximum-pool-size: 5
       minimum-idle: 1
+      # Con Aiven apagado, esperar 30 s (el valor por defecto) una conexión es ocupar un hilo medio minuto: 5 s bastan.
+      connection-timeout: 5000
   jpa:
     hibernate:
       ddl-auto: none            # el esquema lo crea y versiona Flyway; en desarrollo y en los tests sigue en validate

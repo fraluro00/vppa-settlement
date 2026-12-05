@@ -21,6 +21,14 @@ class HealthEndpointsIT extends AbstractKafkaIT {
 
     @Autowired MockMvc mvc;
     @Autowired HealthEndpointGroups grupos;
+    @Autowired org.springframework.context.ApplicationContext contexto;
+
+    @Test
+    void laSondaDeLaBaseDeDatosEsLaPropiaConCacheYNoLaDeBoot() {
+        assertThat(contexto.containsBean("dbHealthIndicator")).isTrue();
+        assertThat(contexto.getBean("dbHealthIndicator")).isInstanceOf(CachingHealthIndicator.class);
+        assertThat(contexto.containsBean("dbHealthContributor")).as("la de Boot, sin caché, está desactivada").isFalse();
+    }
 
     @Test
     void livenessNoDependeDeNadaExterno() {

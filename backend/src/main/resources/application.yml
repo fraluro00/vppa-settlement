@@ -68,6 +68,9 @@ app:
     viewer-password-hash: ${VIEWER_PASSWORD_HASH}
 
 management:
+  health:
+    db:
+      enabled: false   # explícito: la sonda «db» es la propia, con caché (shared/health/HealthConfig); Boot ya no crea la suya al existir esa
   endpoints:
     web:
       exposure:
