@@ -11,7 +11,7 @@ Monitor del precio de la luz con alertas y liquidador de contratos PPA. Spring B
 
 Los hashes BCrypt de desarrollo están en `backend/src/main/resources/application-local.yml`, el perfil `local`, que es donde están **todos** los valores de desarrollo (secreto JWT, base de datos del compose, localhost). El `application.yml` base no tiene ninguno. Para cambiarlos o para generar los hashes de producción:
 ```bash
-htpasswd -bnBC 10 "" 'tu_password' | tr -d ':\n'
+htpasswd -nBC 10 "" | tr -d ':\n'      # pide la contraseña (dos veces) sin ponerla en la línea de comandos
 ```
 En producción, configura `ADMIN_PASSWORD_HASH` y `VIEWER_PASSWORD_HASH` como variables de entorno (ver `.env.example`). En el perfil `demo` (Render), la app no arranca si faltan.
 
@@ -68,7 +68,7 @@ Inicia sesión como `admin`, crea una alerta con umbral 250,07 €/MWh, ingiere 
 
 ### Plan B de la demo si REE falla
 1. **En local:** el arranque de arriba y, con el backend ya levantado, ingerir el día a mostrar:
-   `curl -X POST -H "Authorization: Bearer <token de admin>" "http://localhost:8080/api/v1/prices/ingest?date=2026-12-01"`.
+   `curl -X POST -H @- "http://localhost:8080/api/v1/prices/ingest?date=2026-12-01" <<<"Authorization: Bearer $TOKEN"` (el `$TOKEN` de ADMIN se obtiene como en «Rutina de la demo», paso 3).
 2. **En Render:** define `APP_REE_BASE_URL` en el servicio con una URL pública del stub (por ejemplo, un túnel hacia tu máquina: `cloudflared tunnel --url http://localhost:9099`), reinicia y lanza la ingesta como arriba contra la URL del backend. Para volver a REE, quita la variable y reinicia.
 
 ## Limitaciones conocidas
@@ -95,10 +95,13 @@ El script pregunta primero a `/actuator/health/liveness` (¿ha arrancado el proc
 ### 3. Comprobar
 1. `curl -s https://<tu-servicio>.onrender.com/actuator/health/readiness` → `{"status":"UP"}`. Con un token de ADMIN se ven los componentes (`db` y `kafka`):
    ```bash
-   TOKEN=$(curl -s -X POST https://<tu-servicio>.onrender.com/api/v1/auth/login -H 'Content-Type: application/json' \
-     -d '{"username":"admin","password":"<tu contraseña>"}' | python3 -c 'import sys,json; print(json.load(sys.stdin)["token"])')
-   curl -s https://<tu-servicio>.onrender.com/actuator/health/readiness -H "Authorization: Bearer $TOKEN"
+   read -rs -p 'Contraseña de admin: ' PASS; echo          # zsh: read -rs '?Contraseña de admin: ' PASS
+   TOKEN=$(python3 -c 'import json,sys; print(json.dumps({"username":"admin","password":sys.stdin.read().rstrip("\n")}))' <<<"$PASS" \
+     | curl -s -X POST https://<tu-servicio>.onrender.com/api/v1/auth/login -H 'Content-Type: application/json' --data-binary @- \
+     | python3 -c 'import sys,json; print(json.load(sys.stdin)["token"])'); unset PASS
+   curl -s https://<tu-servicio>.onrender.com/actuator/health/readiness -H @- <<<"Authorization: Bearer $TOKEN"
    ```
+   Ni la contraseña ni el token van en la línea de comandos (quedarían en el historial del shell y a la vista en `ps`): la contraseña se lee sin eco, entra por la entrada estándar y la cabecera con el token también (`-H @-`, curl 7.55 o posterior). Este `$TOKEN` vale para los `curl` siguientes.
 2. Abre el panel de Vercel, inicia sesión y comprueba **que los datos siguen ahí** (contratos y liquidaciones). Si Aiven se apagó, no está documentado que se conserven: los datos de demo reproducibles son la tarea T24.
 3. Crea una alerta con un umbral bajo, lanza la ingesta como ADMIN (`POST /api/v1/prices/ingest?date=AAAA-MM-DD`) y comprueba que llega el aviso en vivo.
 
@@ -119,7 +122,7 @@ Decisiones en `docs/adr/0002-hosting-gratuito.md` y `docs/adr/0008-despliegue-de
 | `DB_USER` / `DB_PASSWORD` | usuario y contraseña de PostgreSQL en Aiven |
 | `KAFKA_BOOTSTRAP` | `<host>:<puerto>` de Kafka en Aiven |
 | `JWT_SECRET` | `openssl rand -base64 48` |
-| `ADMIN_PASSWORD_HASH` / `VIEWER_PASSWORD_HASH` | `htpasswd -bnBC 10 "" 'tu_password' \| tr -d ':\n'`, con contraseñas **nuevas** (no `admin`/`viewer`) |
+| `ADMIN_PASSWORD_HASH` / `VIEWER_PASSWORD_HASH` | `htpasswd -nBC 10 "" \| tr -d ':\n'` (pide la contraseña sin ponerla en la línea de comandos), con contraseñas **nuevas** (no `admin`/`viewer`) |
 | `CORS_ORIGINS` | solo el dominio de Vercel, p. ej. `https://tu-app.vercel.app` |
 
 **Comprueba en Aiven que la CA de PostgreSQL es la misma que la de Kafka** (en cada servicio, *Connection information*, el certificado de CA): `verify-full` verifica la cadena del servidor y el nombre del host con el `ca.pem` de los Secret Files. Si fueran distintas, añade otro Secret File (`pg-ca.pem`) y pon `sslrootcert=/etc/secrets/pg-ca.pem`. `sslmode=require` cifra la conexión pero no comprueba quién contesta, así que no lo uses.
@@ -150,7 +153,9 @@ Sin ninguna de ellas la aplicación no arranca (no hay valores por defecto en es
 7. **Estado completo:** con un token de ADMIN, `GET /actuator/health/readiness` muestra `db` y `kafka` en `UP` (ver «Rutina de la demo»).
 8. **Humo:** login, ingesta (`POST /api/v1/prices/ingest?date=AAAA-MM-DD`) y liquidación (`POST /api/v1/settlements/run?period=AAAA-MM`).
 
-**Si falla la IP real o falta HSTS** (la IP del log es una de Render o de Cloudflare, o las dos redes comparten contador): añade temporalmente la variable `LOGGING_LEVEL_ORG_APACHE_CATALINA_VALVES_REMOTEIPVALVE=DEBUG`; Tomcat registra la IP del salto anterior y si lo considera de confianza. Pon su rango en `REMOTE_IP_INTERNAL_PROXIES` (un cambio de variable y reinicio, sin reconstruir) y quita el nivel DEBUG al terminar.
+**Si falla la IP real o falta HSTS** (la IP del log es una de Render o de Cloudflare, o las dos redes comparten contador): añade temporalmente la variable `LOGGING_LEVEL_ORG_APACHE_CATALINA_VALVES_REMOTEIPVALVE=DEBUG`; Tomcat registra la IP del salto anterior y si lo considera de confianza. Pon **solo ese salto** (su IP o su rango privado exacto) en `REMOTE_IP_INTERNAL_PROXIES` (un cambio de variable y reinicio, sin reconstruir) y quita el nivel DEBUG al terminar.
+
+> **No pongas rangos públicos ni una CDN entera.** Los rangos públicos de una CDN (por ejemplo los de Cloudflare) incluyen tráfico que controlan sus clientes (Workers y similares): si llega a Render con un `X-Forwarded-For` elegido por quien ataca, Tomcat lo aceptaría y bastaría rotar IP falsas para saltarse el límite de intentos por IP (el límite por usuario seguiría frenando). Y nunca `0.0.0.0/0` ni `.*`. Si hubiera una CDN delante de Render, busca primero qué cabecera documenta Render como autoritativa para la IP del cliente y, si hace falta, configúrala con `server.tomcat.remoteip.remote-ip-header` en lugar de ampliar los proxies de confianza.
 
 **Si la aplicación no arranca por un Secret File** (`Error reading certificate or key from file …`): el fichero no existe o el usuario `app` de la imagen no puede leerlo. Alternativa sin ficheros: variables `KAFKA_CA`, `KAFKA_CERT` y `KAFKA_KEY` con el contenido como `base64:<contenido en base64>`.
 
