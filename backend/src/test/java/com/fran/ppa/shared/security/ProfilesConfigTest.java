@@ -163,6 +163,34 @@ class ProfilesConfigTest {
         assertThatThrownBy(() -> env.getRequiredProperty("app.security.jwt-secret")).hasMessageContaining("JWT_SECRET");
     }
 
+    // ── La activación del perfil local no va dentro del jar ──────────────────────────────────────
+
+    @Test
+    void ningunFicheroDeConfiguracionEmpaquetadoActivaOIncluyePerfiles() throws Exception {
+        // Si algún application*.yml del jar fijara spring.profiles.active (o default, include o group) con «local», la
+        // aplicación arrancaría con el secreto público aunque en Render faltara el perfil demo (B-2). El perfil local lo
+        // activan solo el plugin de Spring Boot (spring-boot.run.profiles del pom) y Surefire/Failsafe.
+        var loader = new org.springframework.boot.env.YamlPropertySourceLoader();
+        for (var nombre : new String[] {"application.yml", "application-demo.yml", "application-local.yml"}) {
+            var fuentes = loader.load(nombre, new org.springframework.core.io.ClassPathResource(nombre));
+            assertThat(fuentes).as(nombre).isNotEmpty();
+            for (var fuente : fuentes) {
+                for (var clave : ((org.springframework.core.env.EnumerablePropertySource<?>) fuente).getPropertyNames()) {
+                    assertThat(clave).as(nombre + ": " + clave).doesNotStartWith("spring.profiles.");
+                }
+            }
+        }
+    }
+
+    @Test
+    void elJarNoLlevaOtrosFicherosDeConfiguracionQuePudieranActivarPerfiles() throws Exception {
+        var recursos = new org.springframework.core.io.support.PathMatchingResourcePatternResolver();
+
+        assertThat(recursos.getResources("classpath*:/application*.properties")).isEmpty();
+        assertThat(recursos.getResources("classpath*:/application*.yaml")).isEmpty();
+        assertThat(recursos.getResources("classpath*:/bootstrap*")).isEmpty();
+    }
+
     @Test
     void losTestsSeEjecutanConElPerfilLocal() {
         // Surefire y Failsafe lo activan (pom.xml): los tests con el contexto de Spring usan los valores de desarrollo.
