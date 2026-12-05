@@ -11,24 +11,13 @@ El backend corre en el plan gratuito de Render (0,1 CPU, 512 MB, se duerme a los
 - Multi-stage con `./mvnw` (el mismo Maven que en desarrollo y en la CI), JRE Alpine, imágenes base fijadas por digest (Dependabot las actualiza) y un usuario sin privilegios (uid 10001). `.dockerignore` deja fuera tests, secretos y certificados.
 - **Jar extraído** (`jarmode=tools`): arranca más rápido que el jar anidado.
 - `-Xmx350m`, SerialGC, solo C1, metaspace y pilas acotados y `ExitOnOutOfMemoryError`: con 512 MB, si se agotara la memoria es mejor que el proceso muera y Render lo reinicie.
-- **Arranque en frío medido con 0,1 CPU y 512 MB** (cuota de CPU de Docker en un Mac, así que Render puede variar):
-
-| Variante | Hasta `/actuator/health` |
-|---|---|
-| Jar anidado | 449 s (1 medición) |
-| **Jar extraído (el elegido)** | 298, 330 y 283 s |
-| Jar extraído + AOT | 215 y 301 s |
-| Jar extraído + AOT + `ddl-auto: none` + JMX off | 293 y 313 s |
-| Jar extraído + `ddl-auto: none` + JMX off | 367 y 258 s |
-
-  El tiempo de pared con esa cuota varía ±30 % entre ejecuciones idénticas, así que solo la diferencia del jar extraído es creíble. Es CPU pura (unos 35 s de CPU de arranque, Hibernate y Spring Data a la cabeza): hay que contar **entre 5 y 7 minutos** al despertar la instancia.
-- **AOT de Spring descartado.** No mejora de forma medible y, además, congela en el build las condiciones sobre propiedades: con AOT, `SWAGGER_ENABLED=false` dejaba de apagar Swagger (la condición de springdoc se evalúa al compilar). La inicialización perezosa también se descartó: podría dejar sin arrancar a los consumidores Kafka.
+- **Arranque en frío medido con 0,1 CPU y 512 MB** (cuota de CPU de Docker en un Mac, así que Render puede variar): el jar extraído arranca en unos 300 s hasta `/actuator/health` frente a 449 s con el jar anidado. Es CPU pura (unos 35 s de CPU, con Hibernate y Spring Data a la cabeza), así que hay que contar **entre 5 y 7 minutos** al despertar la instancia. Las mediciones completas y lo que se probó y se descartó están en «Alternativas descartadas».
 
 ### El perfil `demo`
 - Sin valores por defecto para secretos ni credenciales (JWT, hashes, base de datos, certificados): si falta una variable, la aplicación no arranca. Los únicos defaults son rutas de ficheros, `PORT` y los proxies de confianza. `DemoProfileConfigTest` lo vigila.
 - `ddl-auto: none`: el esquema lo crea Flyway; en desarrollo y en los tests sigue en `validate`.
 - **Kafka con un bundle PEM** (`ca.pem`, `service.cert`, `service.key`), sin convertirlos a JKS/PKCS12: no hacen falta `keytool` ni contraseñas y se leen como Secret Files de texto. Si el fichero no fuera legible, las variables `KAFKA_CA`, `KAFKA_CERT` y `KAFKA_KEY` admiten el contenido como `base64:…`. Se probó contra un Kafka con TLS y certificado de cliente obligatorio, con la clave en PKCS#8 y PKCS#1 y con el contenido en base64. Si falta un fichero, la aplicación no arranca y dice cuál.
-- **Boot 4 aplica el bundle a través de `KafkaConnectionDetails`.** El `KafkaAdmin` propio y las factorías de productor y consumidores solo copiaban los servidores y se conectaban sin TLS. Ahora el administrador es el de Boot y `KafkaClientSettings` aplica a los demás lo mismo que Boot. Un test comprueba la configuración real de todos los clientes.
+- **El bundle SSL debe llegar a todos los clientes Kafka**: ver «El fallo TLS de los clientes Kafka y cómo se detectó».
 - Pool de Hikari de 5 (Aiven gratuito: 20 conexiones, 3 reservadas) y 25 hilos de Tomcat.
 
 ### Sondas de salud
@@ -43,6 +32,32 @@ El backend corre en el plan gratuito de Render (0,1 CPU, 512 MB, se duerme a los
 
 ### Apagados y arranque en frío
 Render duerme el servicio a los 15 min y Aiven apaga los servicios gratuitos sin actividad continua. La rutina (README, «Rutina de la demo») es encender Aiven, despertar Render con `scripts/wake-demo.sh` (espera hasta 8 min) y comprobar; la semana de la defensa, un monitor externo mantiene la instancia despierta.
+
+### El fallo TLS de los clientes Kafka y cómo se detectó
+En Boot 4 el bundle SSL (`spring.kafka.ssl.bundle`) no está en las propiedades que devuelve `KafkaProperties.buildXProperties()`: lo aplica `KafkaAutoConfiguration` a cada cliente a partir de `KafkaConnectionDetails` (servidores, protocolo de seguridad y bundle). La aplicación construía a mano su `KafkaAdmin` y las factorías de productor, consumidores y DLT (para sus serializadores propios) y solo copiaba los servidores, así que esos clientes se conectaban **sin TLS ni truststore**. Contra Aiven habría fallado el handshake en todos, y el administrador, que ni siquiera lo dice (`spring.kafka.admin.fail-fast` es `false` por defecto), habría dejado la aplicación arrancada sin topics.
+
+**Cómo se detectó.** Ningún test de CI lo cubría (los Testcontainers usan Kafka sin TLS) ni lo habría delatado `/actuator/health`. Se detectó ejecutando la aplicación con el perfil `demo` contra un broker `apache/kafka` local con TLS y certificado de cliente obligatorio (una CA creada con `openssl`, como hace Aiven): los tres consumidores registraban `SslAuthenticationException: SSL handshake failed … PKIX path building failed`.
+
+**Arreglo.** Se elimina el `KafkaAdmin` propio (el de Boot ya aplica el bundle) y `KafkaClientSettings` aplica a productor, consumidores y plantilla del DLT lo mismo que Boot, con la API pública (`SslBundleSslEngineFactory`). Tras el arreglo: arranque limpio, 4 topics creados por TLS, 3 grupos de consumo y un flujo completo de ingesta y aviso. Un test comprueba, sin broker y con la configuración real de los beans, que administrador, productor, DLT y los dos consumidores llevan el bundle (sin el arreglo fallan 4 tests).
+
+## Alternativas descartadas
+
+**Arranque en frío medido** (0,1 CPU y 512 MB, segundos hasta `/actuator/health`; el tiempo de pared con esa cuota varía ±30 % entre ejecuciones idénticas, así que solo la diferencia del jar extraído es creíble):
+
+| Variante | Mediciones (s) |
+|---|---|
+| Jar anidado | 449 (una) |
+| **Jar extraído (el elegido)** | 298, 330 y 283 |
+| Jar extraído + AOT | 215 y 301 |
+| Jar extraído + AOT + `ddl-auto: none` + JMX off | 293 y 313 |
+| Jar extraído + `ddl-auto: none` + JMX off | 367 y 258 |
+
+- **AOT de Spring en la JVM (`process-aot` y `spring.aot.enabled=true`): descartado.** Los rangos de las mediciones con y sin AOT se solapan: no hay mejora medible. Y tiene un coste funcional probado: AOT congela en el build las condiciones sobre propiedades, y springdoc se activa con una condición sobre `springdoc.api-docs.enabled`. Con AOT, `SWAGGER_ENABLED=false` seguía sirviendo `/v3/api-docs` y la interfaz (200) mientras que sin AOT devuelve 404, así que el interruptor del ADR 0007 dejaba de funcionar. Mantenerlo exigiría reescribirlo como mecanismo en tiempo de ejecución a cambio de nada medible.
+- **`ddl-auto: none` y `spring.jmx.enabled=false`: sin beneficio medible.** Se mantienen por otras razones: en el perfil demo el esquema lo crea Flyway y no tiene sentido que Hibernate lo valide al arrancar (los tests y el desarrollo siguen en `validate`), y JMX ya estaba desactivado por defecto en Boot, pero queda explícito.
+- **Inicialización perezosa (`spring.main.lazy-initialization`): descartada.** Podría dejar sin arrancar a los consumidores Kafka hasta su primer uso. El arranque diferido de JPA (`bootstrap-mode=deferred`) no arrancaba porque faltaba `applicationTaskExecutor`; eso se corrigió aparte, pero no se adopta porque lo que cuenta es el tiempo hasta poder atender y la CPU de arranque es la misma.
+- **Flags de la JVM de diagnóstico** (`-XX:-BytecodeVerificationRemote`): no son soportados y exigen desbloquearlos; no compensa.
+- **JKS/PKCS12 en vez de PEM para Kafka:** exige convertir los ficheros de Aiven con `keytool` y `openssl`, tres contraseñas, y los ficheros son binarios (los Secret Files de Render son de texto). Se mantiene el PEM.
+- **Comprobación de Render en `readiness`:** una caída de Kafka o de la base de datos sacaría el servicio de rotación y, tras 60 s, lo reiniciaría sin que eso arregle nada. Render usa `liveness`.
 
 ## Consecuencias
 - Un despertar de Render son 5 a 7 minutos: no hay nada que ganar optimizando más sin cambiar de plan.
