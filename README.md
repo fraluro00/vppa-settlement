@@ -114,12 +114,14 @@ Decisiones en `docs/adr/0002-hosting-gratuito.md` y `docs/adr/0008-despliegue-de
 | Variable | Valor |
 |---|---|
 | `SPRING_PROFILES_ACTIVE` | `demo` |
-| `DB_URL` | `jdbc:postgresql://<host>:<puerto>/defaultdb?sslmode=require` (consola de Aiven) |
+| `DB_URL` | `jdbc:postgresql://<host>:<puerto>/defaultdb?sslmode=verify-full&sslrootcert=/etc/secrets/ca.pem` (host y puerto en la consola de Aiven) |
 | `DB_USER` / `DB_PASSWORD` | usuario y contraseña de PostgreSQL en Aiven |
 | `KAFKA_BOOTSTRAP` | `<host>:<puerto>` de Kafka en Aiven |
 | `JWT_SECRET` | `openssl rand -base64 48` |
 | `ADMIN_PASSWORD_HASH` / `VIEWER_PASSWORD_HASH` | `htpasswd -bnBC 10 "" 'tu_password' \| tr -d ':\n'`, con contraseñas **nuevas** (no `admin`/`viewer`) |
 | `CORS_ORIGINS` | solo el dominio de Vercel, p. ej. `https://tu-app.vercel.app` |
+
+**Comprueba en Aiven que la CA de PostgreSQL es la misma que la de Kafka** (en cada servicio, *Connection information*, el certificado de CA): `verify-full` verifica la cadena del servidor y el nombre del host con el `ca.pem` de los Secret Files. Si fueran distintas, añade otro Secret File (`pg-ca.pem`) y pon `sslrootcert=/etc/secrets/pg-ca.pem`. `sslmode=require` cifra la conexión pero no comprueba quién contesta, así que no lo uses.
 
 Sin ninguna de ellas la aplicación no arranca (no hay valores por defecto en este perfil). Opcionales: `SWAGGER_ENABLED`, `JWT_ISSUER`, `LOGIN_*`, `REMOTE_IP_INTERNAL_PROXIES`, `APP_REE_BASE_URL`.
 

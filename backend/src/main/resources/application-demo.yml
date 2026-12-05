@@ -3,7 +3,11 @@
 # Los únicos valores por defecto son rutas de ficheros, el puerto y los proxies de confianza, que no son secretos.
 spring:
   datasource:
-    url: ${DB_URL}              # Aiven exige TLS: jdbc:postgresql://<host>:<puerto>/defaultdb?sslmode=require
+    # Aiven exige TLS y en la demo se verifica el servidor (verify-full: cadena y nombre del host) con la CA de
+    # Aiven del Secret File ca.pem: jdbc:postgresql://<host>:<puerto>/defaultdb?sslmode=verify-full&sslrootcert=/etc/secrets/ca.pem
+    # sslmode=require cifraría pero no comprobaría quién contesta. Si la CA de PostgreSQL no es la de Kafka, otro
+    # Secret File (pg-ca.pem) y sslrootcert apuntando a él.
+    url: ${DB_URL}
     username: ${DB_USER}
     password: ${DB_PASSWORD}
     hikari:
