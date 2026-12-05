@@ -225,6 +225,17 @@ class DemoProfileConfigTest {
     }
 
     @Test
+    void laCadenaDeSuministroDelBuildSeVerifica() throws Exception {
+        var wrapper = Files.readString(Path.of(".mvn/wrapper/maven-wrapper.properties"), StandardCharsets.UTF_8);
+        var suma = wrapper.lines().filter(l -> l.startsWith("distributionSha256Sum=")).findFirst().orElse("");
+
+        assertThat(suma).as("suma SHA-256 del zip de Maven").matches("distributionSha256Sum=[0-9a-f]{64}");
+        assertThat(wrapper).contains("distributionUrl=https://");
+        var dockerfile = dockerfile();
+        assertThat(dockerfile).contains("./mvnw -q -B -C dependency:go-offline").contains("./mvnw -q -B -C -Dmaven.test.skip=true package");
+    }
+
+    @Test
     void elContextoDeDockerNoIncluyeSecretosNiCertificados() throws Exception {
         var dockerignore = Files.readAllLines(Path.of(".dockerignore"));
 

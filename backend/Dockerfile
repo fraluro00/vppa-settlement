@@ -3,15 +3,17 @@
 # Dependabot propone su actualización (ecosistema docker en .github/dependabot.yml).
 
 # ── Compilación ──────────────────────────────────────────────────────────────
-# Con ./mvnw se usa el mismo Maven que en desarrollo y en la CI (backend/.mvn/wrapper), no el de la imagen.
+# Con ./mvnw se usa el mismo Maven que en desarrollo y en la CI (backend/.mvn/wrapper), no el de la imagen, y el
+# wrapper comprueba la suma SHA-256 del zip de Maven (distributionSha256Sum). -C (--strict-checksums) hace que Maven
+# falle, y no solo avise, si la suma de una dependencia o de un plugin no coincide con la que publica el repositorio.
 FROM eclipse-temurin:21-jdk-alpine@sha256:c07bb82e004a166b5d3d63b84ad70e2e822f228505e2e0c0b8dfdc2890d22f13 AS build
 WORKDIR /app
 # Las dependencias en su propia capa: solo se descargan de nuevo si cambia el pom.
 COPY .mvn .mvn
 COPY mvnw pom.xml ./
-RUN ./mvnw -q -B dependency:go-offline
+RUN ./mvnw -q -B -C dependency:go-offline
 COPY src ./src
-RUN ./mvnw -q -B -Dmaven.test.skip=true package
+RUN ./mvnw -q -B -C -Dmaven.test.skip=true package
 # Jar «extraído» (modo tools de Spring Boot): sus dependencias quedan sueltas en lib/ en vez de anidadas.
 # En el plan gratuito arranca ~34 % más rápido (medido con 0,1 CPU y 512 MB: 298 s frente a 449 s hasta
 # /actuator/health) porque no hay que abrir los jars anidados. Se renombra para no depender de la versión.
