@@ -74,6 +74,39 @@ Inicia sesión como `admin`, crea una alerta con umbral 250,07 €/MWh, ingiere 
 - El selector de contratos de la pantalla de liquidaciones carga solo los 100 primeros (tope de página del backend); a partir de ahí, el resto no aparece.
 - La columna «Alerta» del historial de avisos resuelve el umbral con las 100 primeras alertas propias; las demás se muestran como dirección + id corto.
 
+## Rutina de la demo
+
+La demo corre en servicios gratuitos que **se duermen o se apagan** si no se usan (ver `docs/adr/0002-hosting-gratuito.md`). Antes de la defensa, en este orden:
+
+### 1. Aiven: PostgreSQL y Kafka en *Running*
+Aiven apaga («power off», no borra) los servicios gratuitos que no tienen actividad continua, y avisa antes con una notificación. La documentación no publica el plazo ni dice qué pasa con los datos tras el apagado.
+1. En la [consola de Aiven](https://console.aiven.io), abre cada servicio (PostgreSQL y Kafka). Si está apagado, enciéndelo desde la propia consola.
+2. Espera a que ambos pasen a *Running*.
+3. Si Kafka estaba apagado, comprueba en su pestaña *Topics* que siguen los 4 (`market.prices.ingested`, `contracts.events`, `settlement.calculated`, `events.dlt`).
+
+### 2. Render: despertar el backend (hasta 8 min)
+Render duerme el servicio tras 15 minutos sin tráfico. Despertarlo arranca la JVM de cero con 0,1 CPU: en local, con los mismos límites, se han medido **entre 5 y 7 minutos**.
+```bash
+scripts/wake-demo.sh https://<tu-servicio>.onrender.com        # espera hasta 480 s; el segundo argumento cambia el plazo
+```
+El script pregunta primero a `/actuator/health/liveness` (¿ha arrancado el proceso?) y luego a `/actuator/health/readiness` (¿llega a PostgreSQL y a Kafka?). Si termina en rojo con la instancia viva, casi seguro es que Aiven tiene un servicio apagado: vuelve al paso 1.
+
+### 3. Comprobar
+1. `curl -s https://<tu-servicio>.onrender.com/actuator/health/readiness` → `{"status":"UP"}`. Con un token de ADMIN se ven los componentes (`db` y `kafka`):
+   ```bash
+   TOKEN=$(curl -s -X POST https://<tu-servicio>.onrender.com/api/v1/auth/login -H 'Content-Type: application/json' \
+     -d '{"username":"admin","password":"<tu contraseña>"}' | python3 -c 'import sys,json; print(json.load(sys.stdin)["token"])')
+   curl -s https://<tu-servicio>.onrender.com/actuator/health/readiness -H "Authorization: Bearer $TOKEN"
+   ```
+2. Abre el panel de Vercel, inicia sesión y comprueba **que los datos siguen ahí** (contratos y liquidaciones). Si Aiven se apagó, no está documentado que se conserven: los datos de demo reproducibles son la tarea T24.
+3. Crea una alerta con un umbral bajo, lanza la ingesta como ADMIN (`POST /api/v1/prices/ingest?date=AAAA-MM-DD`) y comprueba que llega el aviso en vivo.
+
+### La semana de la defensa: mantener despierta la instancia
+Solo esa semana, un monitor externo (por ejemplo UptimeRobot, plan gratuito) puede hacer una petición cada 10 minutos, menos que los 15 de inactividad de Render:
+- URL: `https://<tu-servicio>.onrender.com/actuator/health/readiness`, intervalo de **10 minutos** y, si el monitor lo permite, comprobando que la respuesta contiene `UP`.
+- **Actívalo el lunes y desactívalo al terminar la defensa.** Render da 750 horas de instancia gratuitas al mes y una semana son 168, de sobra; dejarlo activo todo el mes consumiría casi todas.
+- Además de despertar a Render, readiness consulta PostgreSQL y Kafka, así que también ejercita Aiven. La documentación de Aiven cuenta como actividad de Kafka el producir y consumir mensajes y no dice si una consulta de metadatos cuenta; la ingesta diaria (14:30, hora de Madrid) sí produce mensajes si la instancia está despierta.
+
 ## Despliegue de la demo
 Ver `docs/adr/0002-hosting-gratuito.md` y la skill `/desplegar-demo` de Claude Code.
 
