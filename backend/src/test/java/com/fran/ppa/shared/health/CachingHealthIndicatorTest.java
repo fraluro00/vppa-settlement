@@ -94,7 +94,7 @@ class CachingHealthIndicatorTest {
     void siLaSondaLanzaUnaExcepcionEsDownConSoloElTipoYSeGuarda() {
         var sonda = conCache(() -> {
             comprobaciones.incrementAndGet();
-            throw new IllegalStateException("jdbc:postgresql://host-secreto.aivencloud.com:1234/defaultdb");
+            throw new IllegalStateException("jdbc:postgresql://db.ejemplo.invalid:5432/defaultdb");
         });
 
         var salud = sonda.health();
@@ -102,7 +102,7 @@ class CachingHealthIndicatorTest {
 
         assertThat(salud.getStatus()).isEqualTo(Status.DOWN);
         assertThat(salud.getDetails()).containsEntry("error", "IllegalStateException");
-        assertThat(salud.getDetails().toString()).doesNotContain("aivencloud");
+        assertThat(salud.getDetails().toString()).doesNotContain("ejemplo.invalid");
         assertThat(comprobaciones.get()).isEqualTo(1);
     }
 
