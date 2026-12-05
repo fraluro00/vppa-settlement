@@ -119,4 +119,59 @@ class KafkaSslBundleConfigTest {
                     .doesNotContainKeys(SslConfigs.SSL_ENGINE_FACTORY_CLASS_CONFIG, SslBundle.class.getName());
         });
     }
+
+    // ── Verificación del nombre del host del broker (I-8) ────────────────────────────────────────
+
+    /** Nadie debe poner ssl.endpoint.identification.algorithm vacío: el cliente dejaría de comprobar el nombre del host. */
+    private static final String ALGORITMO = "ssl.endpoint.identification.algorithm";
+
+    private static void sinDesactivarLaVerificacionDeHost(java.util.Map<String, Object> config, String cliente) {
+        assertThat(config.get(ALGORITMO)).as(cliente + ": " + ALGORITMO)
+                .satisfiesAnyOf(valor -> assertThat(valor).isNull(),
+                        valor -> assertThat(valor.toString()).isNotBlank());
+    }
+
+    @Test
+    void ningunClienteKafkaDesactivaLaVerificacionDelNombreDelHost() {
+        conSsl().run(ctx -> {
+            sinDesactivarLaVerificacionDeHost(ctx.getBean(KafkaAdmin.class).getConfigurationProperties(), "administrador");
+            sinDesactivarLaVerificacionDeHost(
+                    ctx.getBean("producerFactory", ProducerFactory.class).getConfigurationProperties(), "productor");
+            sinDesactivarLaVerificacionDeHost(
+                    ctx.getBean("dltKafkaTemplate", KafkaTemplate.class).getProducerFactory().getConfigurationProperties(), "DLT");
+            for (var nombre : new String[] {"priceIngestedConsumerFactory", "settlementCalculatedConsumerFactory"}) {
+                sinDesactivarLaVerificacionDeHost(ctx.getBean(nombre, ConsumerFactory.class).getConfigurationProperties(), nombre);
+            }
+        });
+    }
+
+    @Test
+    void elComprobadorSenalaUnValorVacioOEnBlanco() {
+        for (var vacio : new String[] {"", "  "}) {
+            org.assertj.core.api.Assertions.assertThatThrownBy(
+                            () -> sinDesactivarLaVerificacionDeHost(java.util.Map.of(ALGORITMO, vacio), "cliente"))
+                    .isInstanceOf(AssertionError.class);
+        }
+        sinDesactivarLaVerificacionDeHost(java.util.Map.of(ALGORITMO, "https"), "cliente");
+        sinDesactivarLaVerificacionDeHost(java.util.Map.of(), "cliente");
+    }
+
+    @Test
+    void unValorVacioConfiguradoPorPropiedadesLlegaAlClienteYElComprobadorLoSenala() {
+        runner("spring.kafka.properties.ssl.endpoint.identification.algorithm=").run(ctx -> {
+            var config = ctx.getBean("producerFactory", ProducerFactory.class).getConfigurationProperties();
+
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> sinDesactivarLaVerificacionDeHost(config, "productor"))
+                    .isInstanceOf(AssertionError.class);
+        });
+    }
+
+    @Test
+    void sinConfigurarNadaElClienteUsaElValorPorDefectoDeKafkaQueVerificaElHost() {
+        var porDefecto = org.apache.kafka.clients.admin.AdminClientConfig.configDef().defaultValues()
+                .get(ALGORITMO);
+
+        assertThat(porDefecto).isEqualTo("https");
+    }
 }
+
