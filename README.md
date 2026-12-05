@@ -108,7 +108,48 @@ Solo esa semana, un monitor externo (por ejemplo UptimeRobot, plan gratuito) pue
 - Además de despertar a Render, readiness consulta PostgreSQL y Kafka, así que también ejercita Aiven. La documentación de Aiven cuenta como actividad de Kafka el producir y consumir mensajes y no dice si una consulta de metadatos cuenta; la ingesta diaria (14:30, hora de Madrid) sí produce mensajes si la instancia está despierta.
 
 ## Despliegue de la demo
-Ver `docs/adr/0002-hosting-gratuito.md` y la skill `/desplegar-demo` de Claude Code.
+Decisiones en `docs/adr/0002-hosting-gratuito.md` y `docs/adr/0008-despliegue-de-la-demo-en-render-y-aiven.md`. Variables completas en `.env.example`.
+
+### Variables de entorno del servicio en Render
+| Variable | Valor |
+|---|---|
+| `SPRING_PROFILES_ACTIVE` | `demo` |
+| `DB_URL` | `jdbc:postgresql://<host>:<puerto>/defaultdb?sslmode=require` (consola de Aiven) |
+| `DB_USER` / `DB_PASSWORD` | usuario y contraseña de PostgreSQL en Aiven |
+| `KAFKA_BOOTSTRAP` | `<host>:<puerto>` de Kafka en Aiven |
+| `JWT_SECRET` | `openssl rand -base64 48` |
+| `ADMIN_PASSWORD_HASH` / `VIEWER_PASSWORD_HASH` | `htpasswd -bnBC 10 "" 'tu_password' \| tr -d ':\n'`, con contraseñas **nuevas** (no `admin`/`viewer`) |
+| `CORS_ORIGINS` | solo el dominio de Vercel, p. ej. `https://tu-app.vercel.app` |
+
+Sin ninguna de ellas la aplicación no arranca (no hay valores por defecto en este perfil). Opcionales: `SWAGGER_ENABLED`, `JWT_ISSUER`, `LOGIN_*`, `REMOTE_IP_INTERNAL_PROXIES`, `APP_REE_BASE_URL`.
+
+**Secret Files** (Render, *Environment*): `ca.pem`, `service.cert` y `service.key`, con el contenido de los tres ficheros que da la consola de Aiven (Kafka, *Connect information* con certificado de cliente). Quedan en `/etc/secrets/`.
+
+### Servicio en Render
+- Nuevo *Web Service* desde el repositorio, lenguaje **Docker**, *Root Directory* `backend`, *Dockerfile Path* `./Dockerfile`, plan **Free**, región cercana a la de Aiven.
+- *Health Check Path*: **`/actuator/health/liveness`** (no depende de la base de datos ni de Kafka).
+- El primer arranque tarda varios minutos (Flyway, topics, JVM con 0,1 CPU); Render espera hasta 15 min.
+
+### Comprobaciones tras el primer despliegue
+1. **Arranque (B-3):** en el log, `The following 1 profile is active: "demo"` y **ninguna** línea «secreto JWT de desarrollo».
+2. **Aiven:** en la consola de Kafka aparecen los 4 topics (`market.prices.ingested`, `contracts.events`, `settlement.calculated`, `events.dlt`).
+3. **Credenciales (I-6):** `curl -s -o /dev/null -w '%{http_code}' -X POST <url>/api/v1/auth/login -H 'Content-Type: application/json' -d '{"username":"admin","password":"admin"}'` debe dar **401**.
+4. **CORS (I-6):** `curl -s -i -X OPTIONS <url>/api/v1/contracts -H 'Origin: https://evil.example' -H 'Access-Control-Request-Method: GET'` no debe devolver `Access-Control-Allow-Origin`; con el dominio de Vercel como `Origin`, sí.
+5. **HSTS:** `curl -sI <url>/actuator/health/liveness | grep -i strict-transport` → `strict-transport-security: max-age=31536000 ; includeSubDomains`.
+6. **IP real del cliente (M-3).** Desde la red A (wifi), anota tu IP con `curl -s https://api.ipify.org` y lanza seis logins fallidos:
+   ```bash
+   for i in 1 2 3 4 5 6; do curl -s -o /dev/null -w "%{http_code} " -X POST <url>/api/v1/auth/login \
+     -H 'Content-Type: application/json' -d '{"username":"x","password":"y"}'; done; echo
+   ```
+   Esperado: `401 401 401 401 401 429`, y en el log de Render `Login bloqueado … para la IP <tu IP>`.
+   Justo después, desde la red B (datos del móvil, wifi apagada), repite: el **primer** intento debe dar `401` (si diera `429`, todas las redes comparten contador) y el log debe mostrar la IP de B, distinta de la de A.
+   Para comprobar que no se puede esquivar el límite, espera 60 s y repite desde A añadiendo `-H 'X-Forwarded-For: 203.0.113.7'`: debe bloquear igualmente al sexto intento y el log debe mostrar tu IP real, no la falsa.
+7. **Estado completo:** con un token de ADMIN, `GET /actuator/health/readiness` muestra `db` y `kafka` en `UP` (ver «Rutina de la demo»).
+8. **Humo:** login, ingesta (`POST /api/v1/prices/ingest?date=AAAA-MM-DD`) y liquidación (`POST /api/v1/settlements/run?period=AAAA-MM`).
+
+**Si falla la IP real o falta HSTS** (la IP del log es una de Render o de Cloudflare, o las dos redes comparten contador): añade temporalmente la variable `LOGGING_LEVEL_ORG_APACHE_CATALINA_VALVES_REMOTEIPVALVE=DEBUG`; Tomcat registra la IP del salto anterior y si lo considera de confianza. Pon su rango en `REMOTE_IP_INTERNAL_PROXIES` (un cambio de variable y reinicio, sin reconstruir) y quita el nivel DEBUG al terminar.
+
+**Si la aplicación no arranca por un Secret File** (`Error reading certificate or key from file …`): el fichero no existe o el usuario `app` de la imagen no puede leerlo. Alternativa sin ficheros: variables `KAFKA_CA`, `KAFKA_CERT` y `KAFKA_KEY` con el contenido como `base64:<contenido en base64>`.
 
 ## Licencia
 Código propio bajo licencia [MIT](LICENSE). Las *skills* de terceros de `.claude/skills/` mantienen sus propias licencias: ver [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
