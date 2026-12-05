@@ -5,12 +5,9 @@ import com.fran.ppa.shared.error.InvalidRequestException;
 import com.fran.ppa.shared.events.PriceIngested;
 import com.fran.ppa.shared.events.SettlementCalculated;
 import com.fran.ppa.shared.events.Topics;
-import java.util.HashMap;
 import java.util.Map;
 import org.apache.kafka.clients.consumer.Consumer;
-import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
-import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.serialization.ByteArraySerializer;
 import org.apache.kafka.common.serialization.StringDeserializer;
@@ -44,9 +41,7 @@ class KafkaConsumerConfig {
     @Bean
     KafkaTemplate<String, Object> dltKafkaTemplate(
             KafkaProperties props, KafkaConnectionDetails connectionDetails, JsonMapper jsonMapper) {
-        var cfg = new HashMap<>(props.buildProducerProperties());
-        cfg.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG,
-                String.join(",", connectionDetails.getBootstrapServers()));
+        var cfg = KafkaClientSettings.withConnection(props.buildProducerProperties(), connectionDetails.getProducer());
         var jsonSer = new JacksonJsonSerializer<Object>(jsonMapper);
         jsonSer.setAddTypeInfo(false);
         var valueSer = new DelegatingByTypeSerializer(Map.of(
@@ -82,9 +77,7 @@ class KafkaConsumerConfig {
     @Bean
     ConsumerFactory<String, PriceIngested> priceIngestedConsumerFactory(
             KafkaProperties props, KafkaConnectionDetails connectionDetails, JsonMapper jsonMapper) {
-        var cfg = new HashMap<>(props.buildConsumerProperties());
-        cfg.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG,
-                String.join(",", connectionDetails.getBootstrapServers()));
+        var cfg = KafkaClientSettings.withConnection(props.buildConsumerProperties(), connectionDetails.getConsumer());
         var innerDeser = new JacksonJsonDeserializer<>(PriceIngested.class, jsonMapper);
         innerDeser.setUseTypeHeaders(false);
         return new DefaultKafkaConsumerFactory<>(cfg, new StringDeserializer(),
@@ -104,9 +97,7 @@ class KafkaConsumerConfig {
     @Bean
     ConsumerFactory<String, SettlementCalculated> settlementCalculatedConsumerFactory(
             KafkaProperties props, KafkaConnectionDetails connectionDetails, JsonMapper jsonMapper) {
-        var cfg = new HashMap<>(props.buildConsumerProperties());
-        cfg.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG,
-                String.join(",", connectionDetails.getBootstrapServers()));
+        var cfg = KafkaClientSettings.withConnection(props.buildConsumerProperties(), connectionDetails.getConsumer());
         var innerDeser = new JacksonJsonDeserializer<>(SettlementCalculated.class, jsonMapper);
         innerDeser.setUseTypeHeaders(false);
         return new DefaultKafkaConsumerFactory<>(cfg, new StringDeserializer(),
