@@ -21,7 +21,7 @@
     <java.version>21</java.version>
     <!-- Perfil de spring-boot:run (se cambia con -Dspring-boot.run.profiles=demo) y de los tests: ADR 0008. -->
     <spring-boot.run.profiles>local</spring-boot.run.profiles>
-    <springdoc.version>3.0.0</springdoc.version>
+    <springdoc.version>3.2.1</springdoc.version>
   </properties>
 
   <dependencies>
