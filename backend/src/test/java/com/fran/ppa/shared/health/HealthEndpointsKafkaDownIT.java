@@ -3,6 +3,7 @@ package com.fran.ppa.shared.health;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -35,6 +36,17 @@ class HealthEndpointsKafkaDownIT extends AbstractKafkaIT {
         mvc.perform(get("/actuator/health/readiness"))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.status").value("DOWN"));
+    }
+
+    @Test
+    void conKafkaCaidoElErrorAnonimoNoRevelaComponentesNiDetalles() throws Exception {
+        for (var ruta : new String[] {"/actuator/health/readiness", "/actuator/health"}) {
+            mvc.perform(get(ruta))
+                    .andExpect(status().isServiceUnavailable())
+                    .andExpect(jsonPath("$.components").doesNotExist())
+                    .andExpect(jsonPath("$.details").doesNotExist())
+                    .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("simulado"))));
+        }
     }
 
     @Test

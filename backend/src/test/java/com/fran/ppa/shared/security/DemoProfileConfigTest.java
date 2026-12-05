@@ -1,7 +1,6 @@
 package com.fran.ppa.shared.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.nio.charset.StandardCharsets;
@@ -240,6 +239,5 @@ class DemoProfileConfigTest {
         var dockerignore = Files.readAllLines(Path.of(".dockerignore"));
 
         assertThat(dockerignore).contains(".env", "*.pem", "*.key", "*.jks", "*.p12", "target");
-        assertThatCode(() -> dockerignore.size()).doesNotThrowAnyException();
     }
 }
