@@ -66,6 +66,11 @@ En Boot 4 el bundle SSL (`spring.kafka.ssl.bundle`) no está en las propiedades 
 - **JKS/PKCS12 en vez de PEM para Kafka:** exige convertir los ficheros de Aiven con `keytool` y `openssl`, tres contraseñas, y los ficheros son binarios (los Secret Files de Render son de texto). Se mantiene el PEM.
 - **Comprobación de Render en `readiness`:** una caída de Kafka o de la base de datos sacaría el servicio de rotación y, tras 60 s, lo reiniciaría sin que eso arregle nada. Render usa `liveness`.
 
+## Límites conocidos
+Detectados en la auditoría de T21 (`docs/reviews/seguridad-T21.md`) y aceptados:
+- **Cola sin límite en `applicationTaskExecutor` (I-4).** El ejecutor por defecto hereda de Boot una cola de tareas sin tope (`spring.task.execution.pool.queue-capacity`). Se acepta porque solo lo usan el procesamiento asíncrono de MVC y el arranque diferido de JPA, que no reciben trabajo que se pueda provocar desde fuera en volumen (los streams SSE no pasan por él: los sirve el propio emisor, y el cierre de los expulsados va al pool del latido, acotado a 4 hilos). Si algún día recibiera tareas de usuario, habría que acotarla.
+- **JRE de Alpine, con shell y `busybox`, en lugar de una imagen sin shell (I-6).** Una imagen distroless dejaría menos herramientas a quien consiguiera ejecutar código en el contenedor, pero complica depurar en una demo (no hay `docker exec` útil) y exige otra cadena de imágenes que mantener. Se acepta porque el riesgo ya está acotado por otras capas: usuario no root sin directorio personal, código de `/app` de root y no escribible, ningún secreto ni certificado dentro de la imagen y bases fijadas por digest.
+
 ## Consecuencias
 - Un despertar de Render son 5 a 7 minutos: no hay nada que ganar optimizando más sin cambiar de plan.
 - La imagen no se puede probar contra Aiven antes de desplegar; lo que sí se probó en local (TLS con certificado de cliente, proxies, perfil) cubre las partes que fallan en silencio.
