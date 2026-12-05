@@ -9,7 +9,7 @@ Monitor del precio de la luz con alertas y liquidador de contratos PPA. Spring B
 | admin   | admin      | ADMIN  |
 | viewer  | viewer     | VIEWER |
 
-Los hashes BCrypt de desarrollo están en `application.yml` como defaults. Para cambiarlos o para generar los hashes de producción:
+Los hashes BCrypt de desarrollo están en `backend/src/main/resources/application-local.yml`, el perfil `local`, que es donde están **todos** los valores de desarrollo (secreto JWT, base de datos del compose, localhost). El `application.yml` base no tiene ninguno. Para cambiarlos o para generar los hashes de producción:
 ```bash
 htpasswd -bnBC 10 "" 'tu_password' | tr -d ':\n'
 ```
@@ -24,6 +24,7 @@ cd backend && mvn -N wrapper:wrapper          # solo la primera vez: genera ./mv
 ./mvnw spring-boot:run                        # API en http://localhost:8080 · Swagger en /swagger-ui.html
 cd ../frontend && npm install && npm start    # http://localhost:4200
 ```
+**Perfil `local`.** `./mvnw spring-boot:run` y los tests lo activan solos (`pom.xml`). Con `java -jar` o desde el IDE hay que activarlo: `SPRING_PROFILES_ACTIVE=local`. Sin él (y sin las variables del perfil `demo`) la aplicación **no arranca**: así no puede levantarse en la nube con el secreto JWT público. Para probar el perfil de la nube en local: `./mvnw spring-boot:run -Dspring-boot.run.profiles=demo` con las variables de `.env.example`.
 
 ## Tests
 ```bash

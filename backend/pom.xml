@@ -19,6 +19,8 @@
 
   <properties>
     <java.version>21</java.version>
+    <!-- Perfil de spring-boot:run (se cambia con -Dspring-boot.run.profiles=demo) y de los tests: ADR 0008. -->
+    <spring-boot.run.profiles>local</spring-boot.run.profiles>
     <springdoc.version>3.0.0</springdoc.version>
   </properties>
 
@@ -130,7 +132,21 @@
       </plugin>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <configuration>
+          <systemPropertyVariables>
+            <spring.profiles.active>local</spring.profiles.active>
+          </systemPropertyVariables>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-failsafe-plugin</artifactId>
+        <configuration>
+          <systemPropertyVariables>
+            <spring.profiles.active>local</spring.profiles.active>
+          </systemPropertyVariables>
+        </configuration>
         <executions>
           <execution>
             <goals>

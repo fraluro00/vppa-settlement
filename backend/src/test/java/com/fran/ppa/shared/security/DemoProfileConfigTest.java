@@ -120,15 +120,6 @@ class DemoProfileConfigTest {
                 assertThat(env.getRequiredProperty(propiedad)).as(propiedad).isEqualTo("valor-de-" + variable));
     }
 
-    @Test
-    void elPerfilPorDefectoSigueConLosValoresDeDesarrollo() {
-        var env = entorno(null, Map.of());
-
-        assertThat(env.getRequiredProperty("app.security.jwt-secret")).isEqualTo(SecurityConfig.DEV_JWT_SECRET);
-        assertThat(env.getRequiredProperty("spring.jpa.hibernate.ddl-auto")).isEqualTo("validate");
-        assertThat(env.getRequiredProperty("spring.datasource.url")).contains("localhost");
-    }
-
     // ── Lo que fija el perfil ────────────────────────────────────────────────────────────────────
 
     @Test
