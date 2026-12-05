@@ -1,32 +1,22 @@
 package com.fran.ppa.shared.config;
 
 import com.fran.ppa.shared.events.Topics;
-import java.util.HashMap;
-import org.apache.kafka.clients.admin.AdminClientConfig;
 import org.apache.kafka.clients.admin.NewTopic;
-import org.springframework.boot.kafka.autoconfigure.KafkaConnectionDetails;
-import org.springframework.boot.kafka.autoconfigure.KafkaProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.config.TopicBuilder;
-import org.springframework.kafka.core.KafkaAdmin;
 
 /**
  * Crea los topics al arrancar. El plan gratuito de Aiven admite 5 topics de 2 particiones:
  * usamos 4 y nunca más de 2 particiones.
+ * <p>
+ * El {@code KafkaAdmin} es el de Spring Boot, no uno propio: en Boot 4 el SSL de {@code spring.kafka.ssl.bundle}
+ * le llega a través de {@code KafkaConnectionDetails}, y uno construido a mano solo copiaba los servidores y se
+ * conectaba sin TLS. {@code spring.kafka.admin.fail-fast} es {@code false} por defecto: si el broker no responde
+ * al arrancar, la aplicación sigue (con las comprobaciones de readiness para saberlo).
  */
 @Configuration
 public class KafkaTopicsConfig {
-
-    @Bean
-    KafkaAdmin kafkaAdmin(KafkaProperties props, KafkaConnectionDetails connectionDetails) {
-        var cfg = new HashMap<>(props.buildAdminProperties());
-        cfg.put(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG,
-                String.join(",", connectionDetails.getBootstrapServers()));
-        var admin = new KafkaAdmin(cfg);
-        admin.setFatalIfBrokerNotAvailable(false);
-        return admin;
-    }
 
     @Bean
     NewTopic pricesIngested() {

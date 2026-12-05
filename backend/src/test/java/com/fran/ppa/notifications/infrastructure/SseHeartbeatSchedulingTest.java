@@ -11,12 +11,14 @@ import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -86,5 +88,38 @@ class SseHeartbeatSchedulingTest {
     @Test
     void hayDosPlanificadoresYElPorDefectoSeLlamaTaskScheduler(@Autowired java.util.Map<String, TaskScheduler> todos) {
         assertThat(todos).containsOnlyKeys("taskScheduler", SseHeartbeatConfig.HEARTBEAT_SCHEDULER);
+    }
+
+    // ── El ejecutor por defecto no desaparece al declarar el planificador del latido ──────────────
+
+    @Autowired ApplicationContext contexto;
+
+    @Test
+    void existeElEjecutorPorDefectoConElNombreYElAliasDeSpringBoot() {
+        assertThat(contexto.getBean("applicationTaskExecutor")).isInstanceOf(ThreadPoolTaskExecutor.class);
+        assertThat(contexto.getBean("taskExecutor")).isSameAs(contexto.getBean("applicationTaskExecutor"));
+    }
+
+    @Test
+    void elEjecutorPorDefectoEsDistintoDelPlanificadorDelLatidoYDelPorDefectoDeLasTareas() {
+        var porDefecto = contexto.getBean("applicationTaskExecutor");
+
+        assertThat(porDefecto).isNotSameAs(sseHeartbeatScheduler).isNotSameAs(taskScheduler);
+        assertThat(((ThreadPoolTaskExecutor) porDefecto).getThreadNamePrefix()).doesNotStartWith("sse-heartbeat-");
+        assertThat(sseHeartbeatScheduler.getThreadNamePrefix()).isEqualTo("sse-heartbeat-");
+    }
+
+    @Test
+    void soloHayUnEjecutorPorDefectoPorNombre() {
+        assertThat(contexto.getBeansOfType(ThreadPoolTaskExecutor.class)).containsOnlyKeys("applicationTaskExecutor");
+    }
+
+    @Test
+    void elEjecutorPorDefectoEjecutaTareas() throws Exception {
+        var executor = contexto.getBean("applicationTaskExecutor", ThreadPoolTaskExecutor.class);
+
+        var hilo = executor.submit(() -> Thread.currentThread().getName()).get(5, java.util.concurrent.TimeUnit.SECONDS);
+
+        assertThat(hilo).as("no corre en el pool del latido").doesNotStartWith("sse-heartbeat-");
     }
 }

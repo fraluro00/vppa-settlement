@@ -1,0 +1,22 @@
+# Perfil de desarrollo local (docker compose up -d) y de los tests. Aquí, y solo aquí, están los valores de
+# desarrollo: el secreto JWT, los hashes de admin/admin y viewer/viewer, la base de datos del compose y los
+# orígenes de localhost. Son públicos a propósito. El application.yml base no tiene ninguno: sin este perfil (o el
+# demo) la aplicación no arranca, así que no se puede levantar en la nube con el secreto público (ADR 0008).
+#   - ./mvnw spring-boot:run lo activa solo (pom.xml, spring-boot.run.profiles) y Surefire y Failsafe, también.
+#   - Desde el IDE: SPRING_PROFILES_ACTIVE=local. Este fichero no va dentro del jar (pom.xml, maven-jar-plugin), así que
+#     java -jar y la imagen de Docker no pueden activarlo.
+# Cada valor se puede seguir cambiando con su variable de entorno.
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:55432/ppa}
+    username: ${DB_USER:ppa}
+    password: ${DB_PASSWORD:ppa}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:9092}
+app:
+  cors:
+    allowed-origins: ${CORS_ORIGINS:http://localhost:4200}
+  security:
+    jwt-secret: ${JWT_SECRET:dev-secret-dev-secret-dev-secret-32b}
+    admin-password-hash: ${ADMIN_PASSWORD_HASH:$2y$10$DGcraRkJDCS3a2F/tAw.VO7y1.uCD7C8bjFWxY6Zuk75q.ZPkRefm}
+    viewer-password-hash: ${VIEWER_PASSWORD_HASH:$2y$10$sHWmleAp9yEQ1AIUdCgEDO8u07j7fpjozNSiGHhIt9fhmsJHR7wLm}

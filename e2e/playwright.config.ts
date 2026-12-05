@@ -2,6 +2,10 @@ import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: './tests',
+  // En serie: los specs comparten los dos usuarios (admin y viewer) y la base de datos, y el servidor admite como
+  // mucho 3 streams SSE por usuario. En paralelo, los streams de un spec expulsaban a los de otro (alerts-live y
+  // stream-tabs usan viewer) y el resultado dependía del orden en que coincidieran.
+  workers: 1,
   reporter: [['html', { open: 'never' }]],
   use: {
     baseURL: process.env.BASE_URL ?? 'http://localhost:4200',

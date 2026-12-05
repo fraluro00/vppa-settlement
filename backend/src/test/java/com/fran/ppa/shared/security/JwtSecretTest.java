@@ -85,8 +85,8 @@ class JwtSecretTest {
     }
 
     @Test
-    void laConstanteDelSecretoDeDesarrolloCoincideConElDefaultDeApplicationYml() throws Exception {
-        try (var is = JwtSecretTest.class.getClassLoader().getResourceAsStream("application.yml")) {
+    void laConstanteDelSecretoDeDesarrolloCoincideConElDelPerfilLocal() throws Exception {
+        try (var is = JwtSecretTest.class.getClassLoader().getResourceAsStream("application-local.yml")) {
             var yml = new String(is.readAllBytes(), StandardCharsets.UTF_8);
             assertThat(yml).contains("${JWT_SECRET:" + SecurityConfig.DEV_JWT_SECRET + "}");
         }

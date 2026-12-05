@@ -1,0 +1,4 @@
+# Falsos positivos conocidos de gitleaks (formato commit:fichero:regla:línea). Revisados a mano.
+# Un host inventado en un test que comprueba que los mensajes de error no se filtran (no es una credencial). La
+# cadena ya se cambió en el commit siguiente; esta entrada cubre el commit ya hecho sin reescribir el historial.
+00e6589867e31ecf9602daac66ca85f9fb0dcba9:backend/src/test/java/com/fran/ppa/shared/health/CachingHealthIndicatorTest.java:generic-api-key:97

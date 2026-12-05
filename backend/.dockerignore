@@ -1,3 +1,15 @@
+# Contexto de build mínimo: nada de compilados, IDE, secretos ni tests (la imagen no los usa).
 target
 .idea
 *.iml
+src/test
+.env
+.env.*
+*.pem
+*.key
+*.crt
+*.cert
+*.pfx
+*.jks
+*.p12
+*.keystore

@@ -19,6 +19,8 @@
 
   <properties>
     <java.version>21</java.version>
+    <!-- Perfil de spring-boot:run (se cambia con -Dspring-boot.run.profiles=demo) y de los tests: ADR 0008. -->
+    <spring-boot.run.profiles>local</spring-boot.run.profiles>
     <springdoc.version>3.0.0</springdoc.version>
   </properties>
 
@@ -129,8 +131,37 @@
         <artifactId>spring-boot-maven-plugin</artifactId>
       </plugin>
       <plugin>
+        <!--
+          application-local.yml (los valores de desarrollo: secreto JWT público, hashes de admin/viewer, localhost) no
+          va en el jar. Sigue en target/classes, de donde lo leen spring-boot:run, el IDE y los tests; pero ni la
+          imagen de Docker ni ningún java -jar lo llevan, así que un SPRING_PROFILES_ACTIVE=local en la nube no
+          encuentra nada que activar (B-2, ADR 0008). JarSinPerfilLocalIT lo comprueba sobre el jar construido.
+        -->
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <configuration>
+          <excludes>
+            <exclude>application-local.yml</exclude>
+          </excludes>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <configuration>
+          <systemPropertyVariables>
+            <spring.profiles.active>local</spring.profiles.active>
+          </systemPropertyVariables>
+        </configuration>
+      </plugin>
+      <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-failsafe-plugin</artifactId>
+        <configuration>
+          <systemPropertyVariables>
+            <spring.profiles.active>local</spring.profiles.active>
+          </systemPropertyVariables>
+        </configuration>
         <executions>
           <execution>
             <goals>

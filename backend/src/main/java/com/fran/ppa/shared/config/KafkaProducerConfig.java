@@ -1,6 +1,5 @@
 package com.fran.ppa.shared.config;
 
-import java.util.HashMap;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.serialization.StringSerializer;
 import org.springframework.boot.kafka.autoconfigure.KafkaConnectionDetails;
@@ -20,9 +19,7 @@ class KafkaProducerConfig {
     ProducerFactory<String, Object> producerFactory(KafkaProperties props,
                                                      KafkaConnectionDetails connectionDetails,
                                                      JsonMapper jsonMapper) {
-        var cfg = new HashMap<>(props.buildProducerProperties());
-        cfg.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG,
-                String.join(",", connectionDetails.getBootstrapServers()));
+        var cfg = KafkaClientSettings.withConnection(props.buildProducerProperties(), connectionDetails.getProducer());
         cfg.put(ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG, true);
         cfg.put(ProducerConfig.ACKS_CONFIG, "all");
         var valueSer = new JacksonJsonSerializer<>(jsonMapper);

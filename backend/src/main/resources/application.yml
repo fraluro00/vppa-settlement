@@ -1,20 +1,26 @@
+# Sin valores de desarrollo: la base de datos, Kafka, CORS, el secreto JWT y los hashes de las contraseñas son
+# obligatorios y llegan por variables de entorno (perfil demo) o por application-local.yml (perfil local). Sin
+# ninguno de los dos perfiles la aplicación no arranca. Los demás valores por defecto (caducidad del token, límite
+# de intentos, Swagger...) no son secretos y valen en todos los entornos.
 spring:
   application:
     name: ppa-settlement
   datasource:
-    url: ${DB_URL:jdbc:postgresql://localhost:55432/ppa}
-    username: ${DB_USER:ppa}
-    password: ${DB_PASSWORD:ppa}
+    url: ${DB_URL}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
   jpa:
     open-in-view: false
     hibernate:
       ddl-auto: validate
   kafka:
-    bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:9092}
+    bootstrap-servers: ${KAFKA_BOOTSTRAP}
     consumer:
       auto-offset-reset: earliest
   mvc:
     log-request-details: false   # evita que la query string aparezca en logs de Spring MVC
+  jmx:
+    enabled: false               # ya es el valor por defecto de Boot; explícito porque nadie usa JMX y cuesta arranque
 
 server:
   # Tras el proxy de Render (TLS y IP real en X-Forwarded-*): getRemoteAddr() es la IP del cliente y Spring ve HTTPS (HSTS).
@@ -45,9 +51,9 @@ app:
     heartbeat-interval: PT20S
     heartbeat-pool-size: 4      # hilos del planificador propio del latido
   cors:
-    allowed-origins: ${CORS_ORIGINS:http://localhost:4200}
+    allowed-origins: ${CORS_ORIGINS}
   security:
-    jwt-secret: ${JWT_SECRET:dev-secret-dev-secret-dev-secret-32b}
+    jwt-secret: ${JWT_SECRET}
     jwt-expiration: ${JWT_EXPIRATION:PT1H}
     # Emisor (iss) de los JWT: el decoder rechaza los que no lo lleven o lleven otro. Cambiarlo invalida las sesiones abiertas.
     jwt-issuer: ${JWT_ISSUER:ppa-settlement}
@@ -58,11 +64,28 @@ app:
       max-failures-per-username: ${LOGIN_MAX_FAILURES_PER_USERNAME:10}
       # El par (IP, usuario) que ha entrado bien en este plazo no queda bloqueado por el límite por usuario.
       known-pair-ttl: ${LOGIN_KNOWN_PAIR_TTL:PT24H}
-    admin-password-hash: ${ADMIN_PASSWORD_HASH:$2y$10$DGcraRkJDCS3a2F/tAw.VO7y1.uCD7C8bjFWxY6Zuk75q.ZPkRefm}
-    viewer-password-hash: ${VIEWER_PASSWORD_HASH:$2y$10$sHWmleAp9yEQ1AIUdCgEDO8u07j7fpjozNSiGHhIt9fhmsJHR7wLm}
+    admin-password-hash: ${ADMIN_PASSWORD_HASH}
+    viewer-password-hash: ${VIEWER_PASSWORD_HASH}
 
 management:
+  health:
+    db:
+      enabled: false   # explícito: la sonda «db» es la propia, con caché (shared/health/HealthConfig); Boot ya no crea la suya al existir esa
   endpoints:
     web:
       exposure:
         include: health,info
+  endpoint:
+    health:
+      # Dos sondas con dos fines (ADR 0008): liveness («el proceso funciona») no depende de nada externo y es lo que
+      # usa Render para reiniciar; readiness («puede atender») incluye la base de datos y Kafka y se consulta a mano.
+      probes:
+        enabled: true
+      group:
+        liveness:
+          include: livenessState
+        readiness:
+          include: readinessState,db,kafka
+      # Públicas solo con el estado; los componentes y sus detalles, solo con un token de ADMIN.
+      show-details: when-authorized
+      roles: ADMIN
