@@ -90,7 +90,7 @@ Render duerme el servicio tras 15 minutos sin tráfico. Despertarlo arranca la J
 ```bash
 scripts/wake-demo.sh https://<tu-servicio>.onrender.com        # espera hasta 480 s; el segundo argumento cambia el plazo
 ```
-El script pregunta primero a `/actuator/health/liveness` (¿ha arrancado el proceso?) y luego a `/actuator/health/readiness` (¿llega a PostgreSQL y a Kafka?). Si termina en rojo con la instancia viva, casi seguro es que Aiven tiene un servicio apagado: vuelve al paso 1.
+Solo acepta URL `https://` (y `curl` no sigue redirecciones a otros protocolos). El script pregunta primero a `/actuator/health/liveness` (¿ha arrancado el proceso?) y luego a `/actuator/health/readiness` (¿llega a PostgreSQL y a Kafka?). Si termina en rojo con la instancia viva, casi seguro es que Aiven tiene un servicio apagado: vuelve al paso 1.
 
 ### 3. Comprobar
 1. `curl -s https://<tu-servicio>.onrender.com/actuator/health/readiness` → `{"status":"UP"}`. Con un token de ADMIN se ven los componentes (`db` y `kafka`):
