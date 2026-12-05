@@ -6,7 +6,7 @@
 # Con ./mvnw se usa el mismo Maven que en desarrollo y en la CI (backend/.mvn/wrapper), no el de la imagen, y el
 # wrapper comprueba la suma SHA-256 del zip de Maven (distributionSha256Sum). -C (--strict-checksums) hace que Maven
 # falle, y no solo avise, si la suma de una dependencia o de un plugin no coincide con la que publica el repositorio.
-FROM eclipse-temurin:21-jdk-alpine@sha256:c07bb82e004a166b5d3d63b84ad70e2e822f228505e2e0c0b8dfdc2890d22f13 AS build
+FROM eclipse-temurin:25-jdk-alpine@sha256:22edbb1021420ae6e248519d1af07577742314d67d4c60fcbb2e285b7e47fa78 AS build
 WORKDIR /app
 # Las dependencias en su propia capa: solo se descargan de nuevo si cambia el pom.
 COPY .mvn .mvn
@@ -21,7 +21,7 @@ RUN java -Djarmode=tools -jar target/*.jar extract --destination /app/extracted 
     && mv /app/extracted/*.jar /app/extracted/app.jar
 
 # ── Ejecución ────────────────────────────────────────────────────────────────
-FROM eclipse-temurin:21-jre-alpine@sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70
+FROM eclipse-temurin:25-jre-alpine@sha256:69c2a26e9894016e274c880fa542956d005b3755f84db765145185e87405bd89
 # Usuario sin privilegios (uid numérico fijo): si la aplicación se viera comprometida, no sería root. Sin
 # directorio personal (-H) y con el código en /app propiedad de root: el usuario de la aplicación solo puede leerlo, de
 # modo que quien consiguiera ejecutar código no podría sustituir el jar ni las dependencias. Tomcat escribe en /tmp.
